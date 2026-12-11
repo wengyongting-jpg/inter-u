@@ -2,7 +2,9 @@
 
 > 一款面向求职者的面试演练助手：上传岗位 JD 与个人简历，AI 提取过往经历、计算可解释的 ATS 匹配分、生成针对性面试题，并在作答后给出逐维度反馈与改进建议。
 
-**在线体验**：部署到 GitHub Pages 后填写 `https://<你的用户名>.github.io/<仓库名>/`
+**在线体验**：https://wengyongting-jpg.github.io/inter-u/
+
+**源码仓库**：https://github.com/wengyongting-jpg/inter-u
 
 ---
 
