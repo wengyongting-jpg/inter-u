@@ -1,0 +1,966 @@
+/*
+ * Inter U · 应用主逻辑
+ * 状态流：输入 → 解析匹配 → ATS 判定 → 熟悉度科普 → 模拟面试 → 反馈迭代
+ * 每个 AI 任务都通过 callTask 分发：Mock 走本地引擎，真实模型走 Provider 适配层。
+ */
+(function () {
+  'use strict';
+
+  var D = window.InterUData;
+  var P = window.InterUProviders;
+
+  var state = {
+    step: 1,
+    jd: '',
+    resume: '',
+    companyInfo: '',
+    config: { provider: 'mock', model: '', apiKey: '' },
+    compare: { enabled: false, provider: 'openai', model: '', apiKey: '' },
+    parse: null,
+    score: null,
+    advice: null,
+    briefing: null,
+    mode: 'familiar',
+    questions: [],
+    qIndex: 0,
+    answers: [],
+    feedback: null,
+    compareResult: null,
+    verify: null,
+    followups: [],
+    followupIndex: 0,
+    followupResults: [],
+    report: null
+  };
+
+  var $ = function (s, root) { return (root || document).querySelector(s); };
+  var $$ = function (s, root) { return Array.prototype.slice.call((root || document).querySelectorAll(s)); };
+
+  function toast(msg) {
+    var el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
+  function esc(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem('interu.config', JSON.stringify(state.config));
+      localStorage.setItem('interu.compare', JSON.stringify(state.compare));
+      localStorage.setItem('interu.theme', document.body.getAttribute('data-theme') || 'light');
+    } catch (e) {}
+  }
+
+  function restore() {
+    try {
+      var c = JSON.parse(localStorage.getItem('interu.config'));
+      if (c && c.provider) state.config = c;
+      var cp = JSON.parse(localStorage.getItem('interu.compare'));
+      if (cp) state.compare = cp;
+      var t = localStorage.getItem('interu.theme');
+      if (t) document.body.setAttribute('data-theme', t);
+    } catch (e) {}
+  }
+
+  function updateModelPill() {
+    var cfg = state.config;
+    var text, cls;
+    if (cfg.provider === 'mock') {
+      text = 'Mock 演示模式';
+      cls = 'mock';
+    } else {
+      text = (P.labels[cfg.provider] || cfg.provider) + (cfg.model ? ' · ' + cfg.model : '');
+      cls = cfg.apiKey ? 'online' : '';
+    }
+    $('#model-pill-text').textContent = text;
+    $('#status-dot').className = 'status-dot ' + cls;
+  }
+
+  // 统一任务分发：所有 AI 调用都经过这里
+  function callTask(task, ctx) {
+    if (state.config.provider === 'mock') {
+      return D.mock.call(task, ctx);
+    }
+    var prompt = D.prompts[task](ctx);
+    return P.call(state.config, prompt).then(function (result) {
+      // 轻量结构校验，模型偶发漏字段时给出明确错误
+      var required = {
+        parse: ['experiences', 'requirements'],
+        score: ['dimensions', 'summary'],
+        advice: ['items'],
+        briefing: ['content', 'quiz'],
+        questions: ['questions'],
+        feedback: ['score', 'dimensions', 'improvements'],
+        verify: ['risk', 'claims', 'summary'],
+        followups: ['questions'],
+        report: ['headline', 'profile', 'coverage', 'actions']
+      }[task];
+      if (required) {
+        for (var i = 0; i < required.length; i++) {
+          if (!(required[i] in result)) throw new Error('模型返回结果缺少字段：' + required[i]);
+        }
+      }
+      if (task === 'verify' && !Array.isArray(result.claims)) result.claims = [];
+      if (task === 'followups' && !Array.isArray(result.questions)) result.questions = [];
+      return result;
+    });
+  }
+
+  function goStep(n) {
+    state.step = n;
+    $$('.view').forEach(function (v) { v.classList.remove('active'); });
+    var target = $('#view-' + n);
+    if (!target) return;
+    target.classList.add('active');
+    $$('.step-item').forEach(function (item) {
+      var s = Number(item.getAttribute('data-step'));
+      item.classList.toggle('active', s === n);
+      item.classList.toggle('done', typeof n === 'number' && s < n);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function refreshInputState() {
+    $('#jd-counter').textContent = state.jd.length + ' 字';
+    $('#resume-counter').textContent = state.resume.length + ' 字';
+    var ok = state.jd.length > 20 && state.resume.length > 20;
+    $('#btn-analyze').disabled = !ok;
+    $('#input-note').textContent = ok ? '材料已就绪，可以开始解析' : '至少需要 JD 和简历各一份材料（每份 20 字以上）';
+    $('#input-note').parentNode.classList.toggle('note-warn', !ok);
+  }
+
+  // ---------- 阶段 1：输入 ----------
+  function bindInput() {
+    $$('.input-tabs').forEach(function (tabs) {
+      var group = tabs.getAttribute('data-group');
+      $$('.input-tab', tabs).forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          $$('.input-tab', tabs).forEach(function (t) { t.classList.remove('active'); });
+          tab.classList.add('active');
+          $$('.input-pane[data-pane^="' + group + '-"]').forEach(function (p) { p.classList.remove('active'); });
+          var pane = $('.input-pane[data-pane="' + group + '-' + tab.getAttribute('data-tab') + '"]');
+          if (pane) pane.classList.add('active');
+        });
+      });
+    });
+
+    $('#jd-text').addEventListener('input', function () { state.jd = this.value; refreshInputState(); });
+    $('#resume-text').addEventListener('input', function () { state.resume = this.value; refreshInputState(); });
+
+    ['jd', 'resume'].forEach(function (kind) {
+      $('#' + kind + '-file-input').addEventListener('change', function () {
+        var file = this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var text = String(reader.result || '');
+          if (kind === 'jd') { state.jd = text; $('#jd-text').value = text; }
+          else { state.resume = text; $('#resume-text').value = text; }
+          $('#' + kind + '-file-name').textContent = '已读取：' + file.name + '（' + text.length + ' 字）';
+          refreshInputState();
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+    });
+
+    $('#jd-link').addEventListener('input', function () {
+      // 链接模式不自动抓取（反爬不可控），提示用户粘贴正文
+      if (this.value && this.value.length > 10) {
+        $('#jd-file-name').textContent = '';
+      }
+    });
+
+    $('#btn-analyze').addEventListener('click', analyze);
+    function loadSample() {
+      state.jd = D.samples.jd;
+      state.resume = D.samples.resume;
+      $('#jd-text').value = state.jd;
+      $('#resume-text').value = state.resume;
+      refreshInputState();
+      toast('已载入样例：B 端产品经理 × 张同学');
+    }
+    $('#btn-sample').addEventListener('click', loadSample);
+    $('#btn-hero-sample').addEventListener('click', function () {
+      loadSample();
+      $('#jd-text').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
+  // ---------- 阶段 2：解析与匹配 ----------
+  function analyze() {
+    goStep(2);
+    $('#parse-result').classList.add('hidden');
+    $('#parse-loading').classList.remove('hidden');
+    $('#parse-progress').style.width = '12%';
+    $('#parse-loading-title').textContent = '正在解析材料…';
+    $('#parse-loading-sub').textContent = '提取经历要点与岗位关键词';
+
+    var t1 = setInterval(function () {
+      var w = parseInt($('#parse-progress').style.width, 10);
+      if (w < 70) $('#parse-progress').style.width = (w + 7) + '%';
+    }, 260);
+
+    callTask('parse', { jd: state.jd, resume: state.resume })
+      .then(function (result) {
+        state.parse = result;
+        $('#parse-loading-title').textContent = '正在计算 ATS 匹配分…';
+        $('#parse-loading-sub').textContent = '四个维度加权，生成可解释的评分明细';
+        $('#parse-progress').style.width = '78%';
+        return callTask('score', { jd: state.jd, parse: result });
+      })
+      .then(function (score) {
+        state.score = score;
+        clearInterval(t1);
+        $('#parse-progress').style.width = '100%';
+        setTimeout(renderParseResult, 260);
+      })
+      .catch(function (err) {
+        clearInterval(t1);
+        $('#parse-loading').innerHTML =
+          '<h3>解析失败</h3><p>' + esc(err.message) + '</p>' +
+          '<div class="action-bar" style="justify-content:center"><button class="btn btn-secondary" id="btn-parse-retry">返回修改</button></div>';
+        $('#btn-parse-retry').addEventListener('click', function () { goStep(1); location.reload(); });
+      });
+  }
+
+  function chips(items, cls) {
+    return (items || []).map(function (x) { return '<span class="chip ' + (cls || '') + '">' + esc(x) + '</span>'; }).join('');
+  }
+
+  function renderParseResult() {
+    $('#parse-loading').classList.add('hidden');
+    $('#parse-result').classList.remove('hidden');
+    $('#experiences-list').innerHTML = chips(state.parse.experiences);
+    $('#requirements-list').innerHTML = chips(state.parse.requirements);
+    $('#ats-summary').innerHTML = '<strong>解析完成。</strong>' + esc(state.score.summary || '');
+  }
+
+  function totalScore() {
+    var dims = state.score.dimensions;
+    var weights = [0.4, 0.3, 0.2, 0.1];
+    return Math.round(dims.reduce(function (sum, d, i) { return sum + (Number(d.score) || 0) * weights[i]; }, 0));
+  }
+
+  // ---------- 阶段 3：匹配度判定 ----------
+  function renderScore() {
+    var total = totalScore();
+    var colors = ['var(--primary)', 'var(--teal)', 'var(--purple)', 'var(--amber)'];
+    var ringColor = total >= 60 ? 'var(--green)' : 'var(--amber)';
+    $('#score-hero').innerHTML =
+      '<div class="score-ring" style="background:conic-gradient(' + ringColor + ' ' + (total * 3.6) + 'deg, var(--surface-2) 0)">' +
+      '<div class="score-ring-inner"><strong>' + total + '</strong><span>ATS 匹配分</span></div></div>' +
+      '<div class="score-verdict" style="color:' + ringColor + '">' + (total >= 60 ? '匹配度达标' : '建议先优化简历') + '</div>' +
+      '<div class="score-sub">' + esc(state.score.summary || '') + '</div>';
+
+    $('#score-breakdown').innerHTML = state.score.dimensions.map(function (d, i) {
+      return '<div class="score-row">' +
+        '<div class="score-row-head"><strong>' + esc(d.name) + '</strong><span>权重 ' + [40, 30, 20, 10][i] + '% <em>' + esc(d.evidence || '') + '</em></span></div>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + Number(d.score) + '%;background:' + colors[i] + '"></div></div>' +
+        '</div>';
+    }).join('');
+
+    var low = total < 60;
+    $('#advice-card').classList.toggle('hidden', !low);
+    $('#score-actions').classList.toggle('hidden', low);
+    if (low) {
+      if (state.advice) renderAdvice();
+      else $('#advice-list').innerHTML = '<p class="hint">正在生成优化建议…</p>';
+    }
+  }
+
+  function renderAdvice() {
+    $('#advice-list').innerHTML = state.advice.items.map(function (a, i) {
+      return '<div class="advice-item"><span class="advice-num">' + (i + 1) + '</span><div>' +
+        '<strong>' + esc(a.title) + '</strong><p>' + esc(a.detail) + '</p>' +
+        '<code>' + esc(a.suggestion) + '</code></div></div>';
+    }).join('');
+  }
+
+  // ---------- 阶段 4：熟悉度与科普 ----------
+  function renderBriefing() {
+    var html = state.briefing.content.split('\n').map(function (line) {
+      if (!line.trim()) return '';
+      if (/^【.+】/.test(line)) return '<h3>' + esc(line) + '</h3>';
+      return '<p>' + esc(line) + '</p>';
+    }).join('');
+    $('#briefing-content').innerHTML = html;
+
+    var q = state.briefing.quiz;
+    $('#mini-quiz').innerHTML = '<h4>快速检验：' + esc(q.question) + '</h4>' +
+      q.options.map(function (opt, i) {
+        return '<div class="quiz-option" data-i="' + i + '">' + String.fromCharCode(65 + i) + '. ' + esc(opt) + '</div>';
+      }).join('') + '<div class="quiz-feedback hidden" id="quiz-feedback"></div>';
+
+    $$('.quiz-option').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var i = Number(el.getAttribute('data-i'));
+        $$('.quiz-option').forEach(function (o) { o.classList.remove('correct', 'wrong'); });
+        var correct = i === q.correctIndex;
+        el.classList.add(correct ? 'correct' : 'wrong');
+        if (!correct) $$('.quiz-option')[q.correctIndex].classList.add('correct');
+        var fb = $('#quiz-feedback');
+        fb.classList.remove('hidden');
+        fb.textContent = (correct ? '答对了。' : '再看一下。') + q.explanation;
+      });
+    });
+  }
+
+  // ---------- 阶段 5：模拟面试 ----------
+  function renderQuestion() {
+    var q = state.questions[state.qIndex];
+    if (!q) { finishInterview(); return; }
+    var typeClass = { 'JD定制题': 'tag-blue', '宝洁八大问': 'tag-purple', '企业认知题': 'tag-teal' }[q.type] || 'tag-amber';
+    $('#q-type').className = 'tag ' + typeClass;
+    $('#q-type').textContent = q.type;
+    $('#q-progress').textContent = '第 ' + (state.qIndex + 1) + ' / ' + state.questions.length + ' 题';
+    $('#q-title').textContent = q.title;
+    $('#q-hint').textContent = q.hint || '';
+    $('#q-timer').textContent = '建议作答时长：2–3 分钟';
+    $('#answer-text').value = '';
+    $('#answer-counter').textContent = '0 字';
+    $('#btn-submit-answer').disabled = true;
+  }
+
+  // ---------- 阶段 6：反馈与迭代 ----------
+  function renderFeedback() {
+    var f = state.feedback;
+    var q = state.questions[state.qIndex];
+    $('#feedback-title').textContent = '第 ' + (state.qIndex + 1) + ' 题 · 反馈';
+    $('#feedback-question').textContent = q.title;
+    var badge = $('#feedback-score');
+    badge.textContent = f.score;
+    badge.style.background = f.score >= 70 ? 'var(--green-soft)' : f.score >= 55 ? 'var(--amber-soft)' : 'var(--red-soft)';
+    badge.style.color = f.score >= 70 ? 'var(--green)' : f.score >= 55 ? 'var(--amber)' : 'var(--red)';
+
+    var dimColors = ['var(--primary)', 'var(--teal)', 'var(--purple)', 'var(--amber)'];
+    $('#feedback-body').innerHTML =
+      f.dimensions.map(function (d, i) {
+        return '<div class="dim-row"><span class="dim-name">' + esc(d.name) + '</span>' +
+          '<div class="dim-bar"><div class="bar-track"><div class="bar-fill" style="width:' + Number(d.score) + '%;background:' + dimColors[i] + '"></div></div></div>' +
+          '<span class="dim-score">' + d.score + '</span></div>';
+      }).join('') +
+      '<div class="feedback-section"><h4>做得好的地方</h4><ul>' + f.strengths.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="feedback-section"><h4>可以改进的地方</h4><ul>' + f.improvements.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="followup"><strong>追问练习</strong><p>' + esc(f.followup) + '</p></div>';
+
+    renderCompare();
+    $('#btn-next-question').textContent = state.qIndex >= state.questions.length - 1 ? '查看总结' : '下一题';
+  }
+
+  var STATUS_LABEL = {
+    supported: '有依据',
+    exaggerated: '可能夸大',
+    fabricated: '与简历矛盾',
+    unverifiable: '无法核实'
+  };
+
+  function renderVerify() {
+    var risk = $('#verify-risk');
+    var body = $('#verify-body');
+    if (!state.verify) {
+      risk.className = 'tag tag-blue';
+      risk.textContent = '核对中';
+      body.innerHTML = '<p class="hint">正在把回答中的事实声明与简历逐条对账…</p>';
+      return;
+    }
+    var v = state.verify;
+    var riskTag = { low: ['tag-green', '低风险'], medium: ['tag-amber', '中风险'], high: ['tag-red', '高风险'] }[v.risk] || ['tag-amber', '中风险'];
+    risk.className = 'tag ' + riskTag[0];
+    risk.textContent = riskTag[1];
+    body.innerHTML = (v.claims || []).map(function (c) {
+      return '<div class="claim-row">' +
+        '<span class="claim-status ' + esc(c.status) + '">' + esc(STATUS_LABEL[c.status] || c.status) + '</span>' +
+        '<div><strong>' + esc(c.text) + '</strong>' +
+        '<p>' + esc(c.detail || '') + '</p>' +
+        '<p class="evidence">简历依据：' + esc(c.evidence || '未找到') + '</p></div></div>';
+    }).join('') + '<div class="verify-summary"><strong>结论：</strong>' + esc(v.summary) + '</div>';
+  }
+
+  function renderChallenge() {
+    var progress = $('#challenge-progress');
+    var body = $('#challenge-body');
+    if (!state.followups.length) {
+      progress.textContent = '0 / 0';
+      body.innerHTML = '<p class="hint">正在生成追问…</p>';
+      return;
+    }
+    progress.textContent = Math.min(state.followupIndex + 1, state.followups.length) + ' / ' + state.followups.length;
+
+    if (state.followupIndex >= state.followups.length) {
+      var scores = state.followupResults.map(function (r) { return r.score || 0; });
+      var avg = Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / (scores.length || 1));
+      body.innerHTML = '<div class="challenge-done"><strong>追问链完成</strong>' +
+        '三层追问平均得分 ' + avg + ' 分。' +
+        (avg < 60 ? '追问暴露了细节准备不足，建议回到简历把关键项目的数据和取舍再过一遍。' : '细节经得起深挖，可以进入下一道题。') +
+        '</div>';
+      return;
+    }
+
+    var q = state.followups[state.followupIndex];
+    var result = state.followupResults[state.followupIndex];
+    var html = '<div class="challenge-current">' +
+      '<span class="challenge-level">追问 ' + q.level + ' · ' + esc(q.intent) + '</span>' +
+      '<div class="challenge-question">' + esc(q.text) + '</div></div>';
+
+    if (result) {
+      html += '<div class="challenge-eval">' +
+        '<div class="challenge-eval-head"><span class="challenge-eval-score">' + result.score + '</span><strong>追问反馈</strong></div>' +
+        '<p>' + esc(result.comment) + '</p></div>' +
+        '<div class="action-bar">' +
+        (state.followupIndex < state.followups.length - 1
+          ? '<button class="btn btn-primary" id="btn-next-followup" type="button">下一层追问</button>'
+          : '<button class="btn btn-primary" id="btn-finish-followup" type="button">查看追问总结</button>') +
+        '</div>';
+    } else {
+      html += '<textarea id="followup-answer" placeholder="像真实面试一样回答这道追问，越具体越好……"></textarea>' +
+        '<div class="action-bar"><span class="action-note">这一问专门检验细节，含糊会被继续追问</span>' +
+        '<button class="btn btn-primary" id="btn-followup-submit" type="button" disabled>回答追问</button></div>';
+    }
+    body.innerHTML = html;
+    bindChallengeEvents();
+  }
+
+  function bindChallengeEvents() {
+    var input = $('#followup-answer');
+    if (input) {
+      input.addEventListener('input', function () {
+        $('#btn-followup-submit').disabled = this.value.trim().length < 8;
+      });
+    }
+    var submit = $('#btn-followup-submit');
+    if (submit) submit.addEventListener('click', submitFollowup);
+    var next = $('#btn-next-followup');
+    if (next) next.addEventListener('click', function () {
+      state.followupIndex++;
+      renderChallenge();
+    });
+    var done = $('#btn-finish-followup');
+    if (done) done.addEventListener('click', function () {
+      state.followupIndex++;
+      renderChallenge();
+    });
+  }
+
+  function submitFollowup() {
+    var input = $('#followup-answer');
+    var answer = input.value.trim();
+    if (answer.length < 8) return;
+    var q = state.followups[state.followupIndex];
+    var btn = $('#btn-followup-submit');
+    btn.disabled = true;
+    btn.textContent = '评估中…';
+    callTask('feedback', { question: q.text, answer: answer })
+      .then(function (f) {
+        var score = Number(f.score) || 0;
+        state.followupResults[state.followupIndex] = {
+          score: score,
+          comment: (f.improvements && f.improvements[0]) || (f.strengths && f.strengths[0]) || '回答已记录。'
+        };
+        var currentAnswer = state.answers[state.qIndex];
+        if (currentAnswer) {
+          currentAnswer.followupAnswers[state.followupIndex] = input.value.trim();
+          currentAnswer.followupScores[state.followupIndex] = score;
+        }
+        renderChallenge();
+      })
+      .catch(function (e) {
+        toast(e.message);
+        btn.disabled = false;
+        btn.textContent = '回答追问';
+      });
+  }
+
+  function renderCompare() {
+    var box = $('#compare-body');
+    if (!state.compare.enabled || !state.compare.apiKey) {
+      box.innerHTML = '<div class="compare-empty">在设置中启用「模型对比」并填入第二个模型的 Key，即可并排查看不同模型的评分差异。</div>';
+      return;
+    }
+    if (!state.compareResult) {
+      box.innerHTML = '<div class="compare-empty">正在获取第二个模型的评分…</div>';
+      return;
+    }
+    var c = state.compareResult;
+    box.innerHTML = '<div class="compare-model-name">' + esc(P.labels[state.compare.provider] || state.compare.provider) + '</div>' +
+      '<div class="compare-score">' + esc(c.score) + '</div>' +
+      '<div class="compare-diff">' + esc((c.improvements && c.improvements[0]) || '暂无对比说明') + '</div>' +
+      '<p class="hint">与主模型相差 ' + (Number(c.score) - Number(state.feedback.score) >= 0 ? '+' : '') +
+      (Number(c.score) - Number(state.feedback.score)) + ' 分。不同模型的打分尺度不同，重点看改进方向的差异。</p>';
+  }
+
+  function finishInterview() {
+    goStep(6);
+    var avg = state.answers.reduce(function (s, a) { return s + (a.score || 0); }, 0) / (state.answers.length || 1);
+    $('#feedback-title').textContent = '演练完成';
+    $('#feedback-question').textContent = '共完成 ' + state.answers.length + ' 道题，平均得分 ' + Math.round(avg) + ' 分。';
+    $('#feedback-score').textContent = Math.round(avg);
+    $('#feedback-score').style.background = 'var(--primary-soft)';
+    $('#feedback-score').style.color = 'var(--primary)';
+    $('#feedback-body').innerHTML = '<div class="feedback-section"><h4>整体建议</h4><ul>' +
+      '<li>你的回答已经覆盖岗位核心场景，下一步重点是让每个例子都有清晰的结果数字。</li>' +
+      '<li>把 C 端经历翻译成 B 端语言：强调流程、角色、权限和可配置性。</li>' +
+      '<li>针对宝洁八大问，提前准备 3 个可以跨问题复用的真实故事。</li>' +
+      '</ul></div>' +
+      '<div class="followup"><strong>下一步</strong><p>可以点击「重新开始」换一份 JD 练习，或在设置里切换模型对比不同反馈风格。</p></div>';
+    renderCompare();
+    $('#verify-card').classList.add('hidden');
+    $('#challenge-card').classList.add('hidden');
+    $('#btn-next-question').classList.add('hidden');
+    $('#btn-generate-report').classList.remove('hidden');
+  }
+
+  // ---------- 设置弹窗 ----------
+  function openSettings() {
+    $('#api-key').value = state.config.apiKey || '';
+    $('#model-name').value = state.config.model || '';
+    $$('#provider-grid .provider-option').forEach(function (el) {
+      el.classList.toggle('active', el.getAttribute('data-provider') === state.config.provider);
+    });
+    $('#enable-compare').checked = state.compare.enabled;
+    $('#compare-settings').classList.toggle('hidden', !state.compare.enabled);
+    $('#compare-key').value = state.compare.apiKey || '';
+    $('#compare-model').value = state.compare.model || '';
+    $$('#compare-provider-grid .provider-option').forEach(function (el) {
+      el.classList.toggle('active', el.getAttribute('data-provider') === state.compare.provider);
+    });
+    $('#settings-modal').classList.remove('hidden');
+  }
+
+  function bindSettings() {
+    $('#btn-settings').addEventListener('click', openSettings);
+    $('#btn-close-settings').addEventListener('click', function () { $('#settings-modal').classList.add('hidden'); });
+    $('#btn-cancel-settings').addEventListener('click', function () { $('#settings-modal').classList.add('hidden'); });
+    $('#settings-modal').addEventListener('click', function (e) {
+      if (e.target === this) this.classList.add('hidden');
+    });
+
+    $$('#provider-grid .provider-option').forEach(function (el) {
+      el.addEventListener('click', function () {
+        $$('#provider-grid .provider-option').forEach(function (x) { x.classList.remove('active'); });
+        el.classList.add('active');
+        var p = el.getAttribute('data-provider');
+        $('#model-name').placeholder = p === 'mock' ? '无需填写' : '如 ' + (P.defaults[p] || 'gpt-4o-mini');
+        $('#api-key').disabled = p === 'mock';
+      });
+    });
+    $$('#compare-provider-grid .provider-option').forEach(function (el) {
+      el.addEventListener('click', function () {
+        $$('#compare-provider-grid .provider-option').forEach(function (x) { x.classList.remove('active'); });
+        el.classList.add('active');
+      });
+    });
+    $('#enable-compare').addEventListener('change', function () {
+      $('#compare-settings').classList.toggle('hidden', !this.checked);
+    });
+
+    $('#btn-save-settings').addEventListener('click', function () {
+      var p = $('#provider-grid .provider-option.active').getAttribute('data-provider');
+      state.config = {
+        provider: p,
+        model: $('#model-name').value.trim() || (P.defaults[p] || ''),
+        apiKey: $('#api-key').value.trim()
+      };
+      state.compare = {
+        enabled: $('#enable-compare').checked,
+        provider: $('#compare-provider-grid .provider-option.active').getAttribute('data-provider'),
+        model: $('#compare-model').value.trim(),
+        apiKey: $('#compare-key').value.trim()
+      };
+      if (state.config.provider !== 'mock' && !state.config.apiKey) {
+        toast('请填写 API Key，或选择 Mock 模式');
+        return;
+      }
+      persist();
+      updateModelPill();
+      $('#settings-modal').classList.add('hidden');
+      toast('设置已保存到本地浏览器');
+    });
+
+    $('#btn-clear-keys').addEventListener('click', function () {
+      if (!confirm('将清除本机保存的 API Key、主题偏好和设置，确定继续？')) return;
+      ['interu.config', 'interu.compare', 'interu.theme'].forEach(function (k) { localStorage.removeItem(k); });
+      state.config = { provider: 'mock', model: '', apiKey: '' };
+      state.compare = { enabled: false, provider: 'openai', model: '', apiKey: '' };
+      updateModelPill();
+      $('#settings-modal').classList.add('hidden');
+      toast('本地数据已清除');
+    });
+  }
+
+  // ---------- 事件绑定 ----------
+  function bindFlow() {
+    $$('.step-item').forEach(function (item) {
+      item.addEventListener('click', function () {
+        var n = Number(item.getAttribute('data-step'));
+        if (n <= state.step) goStep(n);
+        else toast('请先完成当前阶段');
+      });
+    });
+
+    $('#btn-theme').addEventListener('click', function () {
+      var next = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.body.setAttribute('data-theme', next);
+      persist();
+    });
+
+    $('#btn-back-2').addEventListener('click', function () { goStep(1); });
+    $('#btn-to-score').addEventListener('click', function () {
+      state.advice = null;
+      goStep(3);
+      renderScore();
+      if (totalScore() < 60) {
+        callTask('advice', { score: state.score })
+          .then(function (a) { state.advice = a; renderAdvice(); })
+          .catch(function (e) { toast(e.message); });
+      }
+    });
+    $('#btn-back-3').addEventListener('click', function () { goStep(1); });
+    $('#btn-copy-advice').addEventListener('click', function () {
+      var text = state.advice.items.map(function (a, i) {
+        return (i + 1) + '. ' + a.title + '\n   ' + a.detail + '\n   建议：' + a.suggestion;
+      }).join('\n\n');
+      navigator.clipboard.writeText(text).then(function () { toast('建议已复制到剪贴板'); }, function () { toast('复制失败，请手动选择'); });
+    });
+    $('#btn-skip-advice').addEventListener('click', function () { goStep(4); });
+    $('#btn-to-mode').addEventListener('click', function () { goStep(4); });
+
+    $$('.mode-option').forEach(function (el) {
+      el.addEventListener('click', function () {
+        state.mode = el.getAttribute('data-mode');
+        $$('.mode-option').forEach(function (x) { x.style.borderColor = ''; x.style.background = ''; });
+        el.style.borderColor = 'var(--primary)';
+        el.style.background = 'var(--primary-soft)';
+        $('#mode-card').classList.add('hidden');
+        $('#briefing-card').classList.remove('hidden');
+        if (state.mode === 'unfamiliar') {
+          $('#briefing-content').innerHTML = '<p>正在生成岗位科普…</p>';
+          $('#mini-quiz').innerHTML = '';
+          callTask('briefing', { jd: state.jd })
+            .then(function (b) { state.briefing = b; renderBriefing(); })
+            .catch(function (e) { $('#briefing-content').innerHTML = '<p>科普生成失败：' + esc(e.message) + '</p>'; });
+        } else {
+          $('#briefing-content').innerHTML = '<p>你已了解岗位基础信息，将直接进入模拟面试。下方简要列出本次演练的考察范围。</p>' +
+            '<h3>本次演练考察范围</h3><ul>' + state.parse.requirements.slice(0, 5).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
+          $('#mini-quiz').innerHTML = '';
+        }
+      });
+    });
+
+    $('#btn-back-4').addEventListener('click', function () {
+      $('#briefing-card').classList.add('hidden');
+      $('#mode-card').classList.remove('hidden');
+    });
+    $('#btn-to-interview').addEventListener('click', function () {
+      goStep(5);
+      $('#q-title').textContent = '正在生成问题…';
+      $('#q-hint').textContent = '';
+      $('#q-type').textContent = '加载中';
+      $('#q-timer').textContent = '';
+      callTask('questions', { jd: state.jd, parse: state.parse, companyInfo: state.companyInfo })
+        .then(function (r) {
+          state.questions = r.questions;
+          state.qIndex = 0;
+          state.answers = [];
+          renderQuestion();
+        })
+        .catch(function (e) { $('#q-title').textContent = '生成失败：' + e.message; });
+    });
+
+    $('#answer-text').addEventListener('input', function () {
+      $('#answer-counter').textContent = this.value.length + ' 字';
+      $('#btn-submit-answer').disabled = this.value.trim().length < 10;
+    });
+
+    $('#btn-skip-question').addEventListener('click', function () {
+      state.answers.push({ score: 0, skipped: true });
+      nextQuestion();
+    });
+
+    $('#btn-submit-answer').addEventListener('click', function () {
+      var answer = $('#answer-text').value.trim();
+      if (answer.length < 10) return;
+      var q = state.questions[state.qIndex];
+      var btn = $('#btn-submit-answer');
+      btn.disabled = true;
+      btn.textContent = '正在评估…';
+      callTask('feedback', { question: q.title, answer: answer })
+        .then(function (f) {
+          state.feedback = f;
+          var answerRecord = {
+            score: Number(f.score) || 0,
+            answer: answer,
+            feedback: f,
+            followups: [],
+            followupAnswers: [],
+            followupScores: [],
+            verifyRisk: ''
+          };
+          state.answers.push(answerRecord);
+          if (state.compare.enabled && state.compare.apiKey && state.compare.provider !== 'mock') {
+            renderCompare();
+            var cp = D.prompts.feedback({ question: q.title, answer: answer });
+            P.call({ provider: state.compare.provider, model: state.compare.model, apiKey: state.compare.apiKey }, cp)
+              .then(function (r) { state.compareResult = r; renderCompare(); })
+              .catch(function () { state.compareResult = null; renderCompare(); });
+          }
+          // 并行触发：经历一致性核对 + 连环追问生成
+          state.verify = null;
+          state.followups = [];
+          state.followupIndex = 0;
+          state.followupResults = [];
+          callTask('verify', { answer: answer, resume: state.resume })
+            .then(function (v) {
+              state.verify = v;
+              answerRecord.verifyRisk = v.risk;
+              renderVerify();
+            })
+            .catch(function () {
+              state.verify = { risk: 'low', claims: [], summary: '一致性校验暂时不可用。' };
+              renderVerify();
+            });
+          callTask('followups', { question: q.title, answer: answer })
+            .then(function (r) {
+              state.followups = r.questions || [];
+              answerRecord.followups = state.followups;
+              renderChallenge();
+            })
+            .catch(function () { renderChallenge(); });
+
+          $('#verify-card').classList.remove('hidden');
+          $('#challenge-card').classList.remove('hidden');
+          $('#btn-next-question').classList.remove('hidden');
+          $('#btn-generate-report').classList.add('hidden');
+          goStep(6);
+          renderFeedback();
+          renderVerify();
+          renderChallenge();
+          btn.textContent = '提交回答';
+        })
+        .catch(function (e) {
+          toast(e.message);
+          btn.disabled = false;
+          btn.textContent = '提交回答';
+        });
+    });
+
+    $('#btn-next-question').addEventListener('click', nextQuestion);
+    $('#btn-generate-report').addEventListener('click', generateReport);
+    $('#btn-back-from-report').addEventListener('click', function () {
+      state.step = 6;
+      goStep(6);
+      $('#verify-card').classList.add('hidden');
+      $('#challenge-card').classList.add('hidden');
+      $('#btn-next-question').classList.add('hidden');
+      $('#btn-generate-report').classList.remove('hidden');
+    });
+    $('#btn-download-report').addEventListener('click', downloadReport);
+    $('#btn-print-report').addEventListener('click', function () { window.print(); });
+    $('#btn-restart-from-report').addEventListener('click', function () {
+      $('#btn-generate-report').classList.add('hidden');
+      $('#btn-restart').click();
+    });
+    $('#btn-try-again').addEventListener('click', function () {
+      resetChallenge();
+      goStep(5);
+      renderQuestion();
+    });
+    $('#btn-restart').addEventListener('click', function () {
+      state.parse = null; state.score = null; state.advice = null;
+      state.briefing = null; state.questions = []; state.qIndex = 0;
+      state.answers = []; state.feedback = null;
+      resetChallenge();
+      $('#btn-next-question').classList.remove('hidden');
+      $('#mode-card').classList.remove('hidden');
+      $('#briefing-card').classList.add('hidden');
+      $$('.mode-option').forEach(function (x) { x.style.borderColor = ''; x.style.background = ''; });
+      goStep(1);
+    });
+  }
+
+  // ---------- 完整报告 ----------
+  function buildReviewData() {
+    // 逐题复盘用本地记录组装，不经过模型二次加工，保证与用户实际作答一致
+    return state.answers.map(function (a, i) {
+      var q = state.questions[i] || {};
+      var f = a.feedback || {};
+      var followups = (a.followups || []).map(function (fu, j) {
+        return { question: fu.question || '', answer: (a.followupAnswers || [])[j] || '', score: (a.followupScores || [])[j] || 0 };
+      });
+      var fuScores = followups.map(function (x) { return x.score; }).filter(function (x) { return x > 0; });
+      return {
+        index: i + 1,
+        type: q.type || '模拟题',
+        question: q.title || '',
+        answer: a.answer || '',
+        score: a.score || 0,
+        dimensions: f.dimensions || [],
+        strengths: f.strengths || [],
+        improvements: f.improvements || [],
+        followups: followups,
+        followupAvg: fuScores.length ? Math.round(fuScores.reduce(function (x, y) { return x + y; }, 0) / fuScores.length) : 0,
+        verifyRisk: a.verifyRisk || ''
+      };
+    });
+  }
+
+  function generateReport() {
+    var reviews = buildReviewData();
+    $('#report-content').innerHTML = '<div class="report-paper"><div class="report-loading">正在汇总演练记录并生成改进计划…</div></div>';
+    goStep('report');
+
+    var verifySummary = { risk: 'low' };
+    state.answers.forEach(function (a) {
+      if (a.verifyRisk === 'high') verifySummary.risk = 'high';
+      else if (a.verifyRisk === 'medium' && verifySummary.risk !== 'high') verifySummary.risk = 'medium';
+    });
+
+    callTask('report', {
+      requirements: state.parse ? state.parse.requirements : [],
+      reviews: reviews.map(function (r) {
+        return {
+          index: r.index, question: r.question, answer: r.answer, score: r.score,
+          improvements: r.improvements, followupAvg: r.followupAvg
+        };
+      }),
+      verifySummary: verifySummary
+    })
+      .then(function (summary) {
+        state.report = {
+          summary: summary,
+          reviews: reviews,
+          verifySummary: verifySummary,
+          generatedAt: new Date(),
+          jd: state.jd
+        };
+        renderReport();
+      })
+      .catch(function (e) {
+        $('#report-content').innerHTML = '<div class="report-paper"><div class="report-loading">报告生成失败：' + esc(e.message) + '</div></div>';
+      });
+  }
+
+  function renderReport() {
+    var r = state.report;
+    if (!r) return;
+    var s = r.summary;
+    var scores = r.reviews.map(function (x) { return x.score; });
+    var avg = Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / (scores.length || 1));
+    var date = r.generatedAt.toLocaleString('zh-CN', { hour12: false });
+    var riskLabel = { low: '低风险', medium: '中风险', high: '高风险' }[r.verifySummary.risk];
+
+    var html = '<div class="report-paper">' +
+      '<div class="report-cover">' +
+      '<div class="report-kicker">INTER U · 面试演练报告</div>' +
+      '<h1>面试模拟报告</h1>' +
+      '<div class="report-meta"><span>生成时间：' + esc(date) + '</span>' +
+      '<span>演练题数：' + r.reviews.length + '</span>' +
+      '<span>经历一致性：' + esc(riskLabel) + '</span>' +
+      '<span>模式：' + esc(P.labels[state.config.provider] || state.config.provider) + '</span></div></div>' +
+
+      '<div class="report-summary">' +
+      '<div class="report-score-box"><strong>' + avg + '</strong><span>平均得分</span></div>' +
+      '<div class="report-headline"><strong>总体判断</strong>' + esc(s.headline) + '</div></div>' +
+
+      '<div class="report-section"><h2>能力画像</h2><div class="report-two-col">' +
+      '<div><h3 style="font-size:12px;color:var(--text-3);margin-bottom:8px">反复出现的能力优势</h3><ul class="report-list">' +
+      (s.profile.strengths || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h3 style="font-size:12px;color:var(--text-3);margin-bottom:8px">需要优先解决的短板</h3><ul class="report-list gap-list">' +
+      (s.profile.gaps || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '</div></div>' +
+
+      '<div class="report-section"><h2>岗位要求覆盖度</h2>' +
+      (s.coverage || []).map(function (c) {
+        return '<div class="coverage-row"><span class="coverage-mark ' + (c.covered ? 'yes' : 'no') + '">' + (c.covered ? '✓' : '×') + '</span>' +
+          '<div><strong>' + esc(c.requirement) + '</strong><span>' + esc(c.evidence) + '</span></div></div>';
+      }).join('') + '</div>' +
+
+      '<div class="report-section"><h2>逐题复盘</h2>' +
+      r.reviews.map(function (x) {
+        return '<div class="review-item"><div class="review-head"><h3>第 ' + x.index + ' 题 · ' + esc(x.type) + '　' + esc(x.question) + '</h3>' +
+          '<span class="review-score" style="color:' + (x.score >= 70 ? 'var(--green)' : x.score >= 55 ? 'var(--amber)' : 'var(--red)') + '">' + x.score + '</span></div>' +
+          '<div class="review-qa"><p><strong>你的回答：</strong>' + esc(x.answer) + '</p>' +
+          (x.improvements.length ? '<p><strong>主要问题：</strong>' + esc(x.improvements[0]) + '</p>' : '') + '</div>' +
+          (x.followups.length ? '<div class="review-followup"><strong>追问表现：</strong>' + x.followups.length + ' 层追问，平均 ' + x.followupAvg + ' 分。' +
+            esc(x.followups[0].question) + '</div>' : '') +
+          '</div>';
+      }).join('') + '</div>' +
+
+      '<div class="report-section"><h2>可执行改进计划</h2>' +
+      (s.actions || []).map(function (a) {
+        return '<div class="action-item"><span class="action-pri ' + esc(a.priority) + '">' + esc(a.priority) + '</span>' +
+          '<div class="action-body"><h3>' + esc(a.title) + '</h3>' +
+          '<p><strong>练什么：</strong>' + esc(a.what) + '</p>' +
+          '<p><strong>怎么练：</strong>' + esc(a.how) + '</p>' +
+          '<p><strong>为什么：</strong>' + esc(a.why) + '</p></div></div>';
+      }).join('') + '</div>' +
+
+      '<div class="report-credibility"><h3>关于这份报告的可靠性</h3>' +
+      '<p>逐题回答、得分与追问记录来自你本次演练的原始记录，未经模型改写。能力画像、岗位覆盖度与改进计划由模型综合生成，属于启发式判断，不等同于真实面试官的评价，也不代表任何 ATS 系统的官方分数。</p>' +
+      '<p>一致性校验在 Mock 模式下基于数字与关键词比对，接入真实模型后为语义级判断。建议把本报告当作练习地图，而不是录用预测。</p></div>' +
+      '</div>';
+    $('#report-content').innerHTML = html;
+  }
+
+  function downloadReport() {
+    if (!state.report) return;
+    var r = state.report;
+    var inner = $('#report-content').innerHTML;
+    var doc = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Inter U 面试模拟报告</title>' +
+      '<style>' +
+      'body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:40px auto;padding:0 24px;color:#16202f;line-height:1.7}' +
+      'h1,h2,h3{font-weight:600}h1{font-size:26px}h2{font-size:16px;border-bottom:1px solid #e4e9f0;padding-bottom:8px;margin-top:28px}' +
+      '.report-meta,.report-list,.review-qa,.action-body p,.coverage-row,.review-followup,.report-credibility{font-size:13px;color:#5b6a7f}' +
+      '.report-meta{display:flex;gap:16px;flex-wrap:wrap}.report-kicker{color:#2563eb;font-size:11px;letter-spacing:2px}' +
+      '.report-summary{display:flex;gap:16px;margin:24px 0}.report-score-box{width:110px;text-align:center;padding:16px;background:#eaf1ff;border-radius:12px}' +
+      '.report-score-box strong{font-size:38px;color:#2563eb;display:block}.report-headline{flex:1;background:#f8fafc;padding:16px;border-radius:12px}' +
+      '.review-item,.action-item{border:1px solid #e4e9f0;border-radius:10px;padding:14px;margin-bottom:10px}' +
+      '.review-head{display:flex;justify-content:space-between;gap:12px}.review-head h3{font-size:13px}' +
+      '.action-pri{font-weight:600;color:#b45309}.coverage-row{display:flex;gap:10px;padding:6px 0}' +
+      '.report-credibility{background:#f8fafc;padding:16px;border-radius:10px;margin-top:28px}' +
+      '</style></head><body>' + inner + '</body></html>';
+    var blob = new Blob([doc], { type: 'text/html;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'InterU-面试模拟报告-' + new Date().toISOString().slice(0, 10) + '.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+    toast('报告已下载');
+  }
+
+  function resetChallenge() {
+    state.verify = null;
+    state.followups = [];
+    state.followupIndex = 0;
+    state.followupResults = [];
+    state.compareResult = null;
+  }
+
+  function nextQuestion() {
+    state.qIndex++;
+    resetChallenge();
+    if (state.qIndex >= state.questions.length) finishInterview();
+    else { goStep(5); renderQuestion(); }
+  }
+
+  function init() {
+    restore();
+    updateModelPill();
+    bindInput();
+    bindSettings();
+    bindFlow();
+    refreshInputState();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

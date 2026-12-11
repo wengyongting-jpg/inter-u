@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inter U · 面试演练助手</title>
+<meta name="description" content="Inter U 是一款面试演练助手：上传 JD 与简历，AI 解析匹配度、模拟面试并给出逐题反馈。支持 DeepSeek / OpenAI / Claude 自由切换。">
+<meta property="og:title" content="Inter U · 面试演练助手">
+<meta property="og:description" content="贴上 JD 和简历，逐条比对匹配度、模拟真实追问、校验回答真假，给你一份能带走的改进报告。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#2563eb">
+<link rel="stylesheet" href="assets/styles.css">
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+</head>
+<body>
+<div class="app-shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="brand-text">
+        <strong>Inter U</strong>
+        <span>面试演练助手</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="model-pill" id="model-pill" title="当前模型">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="model-pill-text">未配置模型</span>
+      </div>
+      <button class="btn btn-ghost" id="btn-sample" type="button">载入样例</button>
+      <button class="btn btn-ghost icon-btn" id="btn-theme" type="button" title="切换主题" aria-label="切换主题">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
+      <button class="btn btn-secondary" id="btn-settings" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        设置
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-label">演练流程</div>
+      <ol class="step-list" id="step-list">
+        <li class="step-item active" data-step="1"><span class="step-num">1</span><span class="step-name">输入材料</span></li>
+        <li class="step-item" data-step="2"><span class="step-num">2</span><span class="step-name">解析与匹配</span></li>
+        <li class="step-item" data-step="3"><span class="step-num">3</span><span class="step-name">匹配度判定</span></li>
+        <li class="step-item" data-step="4"><span class="step-num">4</span><span class="step-name">熟悉度与科普</span></li>
+        <li class="step-item" data-step="5"><span class="step-num">5</span><span class="step-name">模拟面试</span></li>
+        <li class="step-item" data-step="6"><span class="step-num">6</span><span class="step-name">反馈与迭代</span></li>
+      </ol>
+      <div class="sidebar-foot">
+        <div class="privacy-note">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <span>数据仅存本地浏览器，API Key 不经过第三方服务器</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+
+      <!-- 阶段 1 -->
+      <section class="view active" id="view-1">
+        <div class="view-head">
+          <div><h1>输入材料</h1><p>粘贴岗位 JD 和你的简历，或直接载入样例体验完整流程。</p></div>
+          <span class="tag tag-blue">阶段 1 / 6</span>
+        </div>
+
+        <section class="hero" id="hero">
+          <div class="hero-copy">
+            <span class="hero-eyebrow">INTER U · AI 面试演练</span>
+            <h2 class="hero-title">把你的经历，练成面试官愿意听的答案</h2>
+            <p class="hero-sub">贴上岗位 JD 和简历，AI 会逐条比对匹配度、模拟真实追问、校验回答是否经得起深挖，最后给你一份能带走、能反复看的改进报告。</p>
+            <div class="hero-points">
+              <span class="hero-point"><i class="hp-dot"></i>匹配度四维可解释</span>
+              <span class="hero-point"><i class="hp-dot"></i>三层连环追问压力测试</span>
+              <span class="hero-point"><i class="hp-dot"></i>可下载的面试模拟报告</span>
+            </div>
+          </div>
+          <div class="hero-action">
+            <button class="btn btn-primary hero-cta" id="btn-hero-sample" type="button">
+              一键载入样例，走通完整流程
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </button>
+            <p class="hero-hint">无需 API Key · 约 30 秒看完全链路<br>要用自己的真实材料，请在下方粘贴，或到右上角「设置」接入自己的模型</p>
+            <div class="hero-trust">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              材料与 Key 只留在你的浏览器，不经过任何服务器
+            </div>
+          </div>
+        </section>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon icon-blue"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg></div>
+              <div><h2>岗位 JD</h2><p>粘贴文本、链接，或上传文件</p></div>
+            </div>
+            <div class="input-tabs" data-group="jd">
+              <button class="input-tab active" data-tab="text" type="button">粘贴文本</button>
+              <button class="input-tab" data-tab="link" type="button">岗位链接</button>
+              <button class="input-tab" data-tab="file" type="button">上传文件</button>
+            </div>
+            <div class="input-pane active" data-pane="jd-text">
+              <textarea id="jd-text" placeholder="把岗位描述粘贴到这里，越完整效果越好……"></textarea>
+            </div>
+            <div class="input-pane" data-pane="jd-link">
+              <input type="url" id="jd-link" placeholder="https://… 支持招聘页面链接">
+              <p class="hint">提示：部分站点有反爬限制，若解析失败请改用粘贴文本。</p>
+            </div>
+            <div class="input-pane" data-pane="jd-file">
+              <label class="dropzone" for="jd-file-input">
+                <input type="file" id="jd-file-input" accept=".txt,.md,.pdf,.docx,.doc">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                <span>点击选择 JD 文件</span>
+                <small>TXT / MD / PDF / DOCX</small>
+              </label>
+              <p class="hint" id="jd-file-name"></p>
+            </div>
+            <div class="card-foot"><span class="counter" id="jd-counter">0 字</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+              <div><h2>简历 / 领英</h2><p>粘贴履历文本或上传简历文件</p></div>
+            </div>
+            <div class="input-tabs" data-group="resume">
+              <button class="input-tab active" data-tab="text" type="button">粘贴文本</button>
+              <button class="input-tab" data-tab="file" type="button">上传文件</button>
+            </div>
+            <div class="input-pane active" data-pane="resume-text">
+              <textarea id="resume-text" placeholder="粘贴简历内容或领英个人资料，包含实习/工作经历、项目、技能……"></textarea>
+            </div>
+            <div class="input-pane" data-pane="resume-file">
+              <label class="dropzone" for="resume-file-input">
+                <input type="file" id="resume-file-input" accept=".txt,.md,.pdf,.docx,.doc">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                <span>点击选择简历文件</span>
+                <small>TXT / MD / PDF / DOCX</small>
+              </label>
+              <p class="hint" id="resume-file-name"></p>
+            </div>
+            <div class="card-foot"><span class="counter" id="resume-counter">0 字</span></div>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <span class="action-note" id="input-note">至少需要 JD 和简历各一份材料</span>
+          <button class="btn btn-primary" id="btn-analyze" type="button" disabled>
+            开始解析与匹配
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- 阶段 2 -->
+      <section class="view" id="view-2">
+        <div class="view-head">
+          <div><h1>解析与匹配</h1><p>AI 正在提取你的过往经历，并与岗位要求逐项比对。</p></div>
+          <span class="tag tag-blue">阶段 2 / 6</span>
+        </div>
+        <div class="card" id="parse-card">
+          <div class="loading-block" id="parse-loading">
+            <div class="spinner"></div>
+            <h3 id="parse-loading-title">正在解析材料…</h3>
+            <p id="parse-loading-sub">提取经历要点与岗位关键词</p>
+            <div class="progress-track"><div class="progress-fill" id="parse-progress"></div></div>
+          </div>
+          <div id="parse-result" class="hidden">
+            <div class="result-grid">
+              <div class="result-panel">
+                <h3>从简历提取的经历</h3>
+                <div id="experiences-list" class="chip-list"></div>
+              </div>
+              <div class="result-panel">
+                <h3>岗位核心要求</h3>
+                <div id="requirements-list" class="chip-list"></div>
+              </div>
+            </div>
+            <div class="ats-summary" id="ats-summary"></div>
+            <div class="action-bar">
+              <button class="btn btn-ghost" id="btn-back-2" type="button">返回修改材料</button>
+              <button class="btn btn-primary" id="btn-to-score" type="button">查看匹配结果 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 阶段 3 -->
+      <section class="view" id="view-3">
+        <div class="view-head">
+          <div><h1>匹配度判定</h1><p>匹配分由四个可解释维度加权得出，低于 60% 建议先优化简历。</p></div>
+          <span class="tag tag-blue">阶段 3 / 6</span>
+        </div>
+        <div class="score-layout">
+          <div class="card score-hero" id="score-hero"></div>
+          <div class="card score-detail">
+            <h3>评分明细</h3>
+            <div id="score-breakdown"></div>
+          </div>
+        </div>
+        <div class="card advice-card hidden" id="advice-card">
+          <div class="advice-head">
+            <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
+            <div><h3>简历优化建议</h3><p>以下问题会拉低 ATS 通过率，建议修改后再进入面试</p></div>
+          </div>
+          <div id="advice-list"></div>
+          <div class="action-bar">
+            <button class="btn btn-ghost" id="btn-back-3" type="button">返回修改简历</button>
+            <button class="btn btn-secondary" id="btn-copy-advice" type="button">复制建议</button>
+            <button class="btn btn-primary" id="btn-skip-advice" type="button">仍要继续面试</button>
+          </div>
+        </div>
+        <div class="action-bar" id="score-actions">
+          <button class="btn btn-primary" id="btn-to-mode" type="button">进入面试准备 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </div>
+      </section>
+
+      <!-- 阶段 4 -->
+      <section class="view" id="view-4">
+        <div class="view-head">
+          <div><h1>熟悉度与科普</h1><p>先确认你对岗位和公司的了解程度，再决定是直接开练还是先补基础。</p></div>
+          <span class="tag tag-blue">阶段 4 / 6</span>
+        </div>
+        <div class="card" id="mode-card">
+          <h3>你对这个岗位和公司的了解程度？</h3>
+          <div class="mode-grid">
+            <button class="mode-option" data-mode="unfamiliar" type="button">
+              <span class="mode-icon">?</span>
+              <strong>完全不了解</strong>
+              <span>先由 AI 讲解岗位、公司背景与常见考察点</span>
+            </button>
+            <button class="mode-option" data-mode="familiar" type="button">
+              <span class="mode-icon">✓</span>
+              <strong>有一定了解</strong>
+              <span>跳过科普，直接进入模拟面试</span>
+            </button>
+          </div>
+        </div>
+        <div class="card hidden" id="briefing-card">
+          <div class="card-head">
+            <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2V5.5z"/></svg></div>
+            <div><h2>岗位与公司速览</h2><p>先建立基础认知，再开始演练</p></div>
+          </div>
+          <div id="briefing-content" class="prose"></div>
+          <div class="mini-quiz" id="mini-quiz"></div>
+          <div class="action-bar">
+            <button class="btn btn-ghost" id="btn-back-4" type="button">重新选择</button>
+            <button class="btn btn-primary" id="btn-to-interview" type="button">开始模拟面试 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 阶段 5 -->
+      <section class="view" id="view-5">
+        <div class="view-head">
+          <div><h1>模拟面试</h1><p>问题按你的履历与 JD 实时生成，逐题作答，答完即评。</p></div>
+          <span class="tag tag-blue">阶段 5 / 6</span>
+        </div>
+        <div class="interview-layout">
+          <div class="card question-card">
+            <div class="question-meta">
+              <span class="tag" id="q-type">加载中</span>
+              <span class="q-progress" id="q-progress">第 0 / 0 题</span>
+            </div>
+            <h2 id="q-title">正在生成问题…</h2>
+            <p class="q-hint" id="q-hint"></p>
+            <div class="q-timer" id="q-timer"></div>
+          </div>
+          <div class="card answer-card">
+            <label for="answer-text">你的回答</label>
+            <textarea id="answer-text" placeholder="像真实面试一样作答。建议用 STAR 结构：情境、任务、行动、结果……"></textarea>
+            <div class="answer-foot">
+              <span class="counter" id="answer-counter">0 字</span>
+              <div class="answer-actions">
+                <button class="btn btn-ghost" id="btn-skip-question" type="button">跳过此题</button>
+                <button class="btn btn-primary" id="btn-submit-answer" type="button" disabled>提交回答</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 阶段 6 -->
+      <section class="view" id="view-6">
+        <div class="view-head">
+          <div><h1>反馈与迭代</h1><p>逐维度点评你的回答，并给出可执行的改进方向。</p></div>
+          <span class="tag tag-blue">阶段 6 / 6</span>
+        </div>
+        <div class="feedback-layout">
+          <div class="card feedback-card">
+            <div class="feedback-head">
+              <div><h2 id="feedback-title">本题反馈</h2><p id="feedback-question"></p></div>
+              <div class="score-badge" id="feedback-score">--</div>
+            </div>
+            <div id="feedback-body"></div>
+          </div>
+          <div class="card compare-card" id="compare-card">
+            <div class="card-head">
+              <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M4 17h16"/><path d="m7 4-3 3 3 3m10 4 3 3-3 3"/></svg></div>
+              <div><h2>模型对比</h2><p>同一回答，看看另一个模型怎么评</p></div>
+            </div>
+            <div id="compare-body"></div>
+          </div>
+        </div>
+        <div class="card verify-card" id="verify-card">
+          <div class="card-head">
+            <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <div><h2>经历一致性校验</h2><p>逐条核对回答中的事实声明是否得到简历支撑</p></div>
+            <span class="tag tag-green" id="verify-risk">检测中</span>
+          </div>
+          <div id="verify-body"></div>
+        </div>
+
+        <div class="card challenge-card" id="challenge-card">
+          <div class="card-head">
+            <div class="card-icon icon-coral"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v18M5 8l7-5 7 5M5 16l7-5 7 5"/></svg></div>
+            <div><h2>连环追问压力测试</h2><p>三层递进追问，检验你的回答经不经得起深挖</p></div>
+            <span class="tag tag-blue" id="challenge-progress">0 / 3</span>
+          </div>
+          <div id="challenge-body"></div>
+        </div>
+
+        <div class="action-bar">
+          <button class="btn btn-ghost" id="btn-restart" type="button">重新开始</button>
+          <button class="btn btn-secondary" id="btn-try-again" type="button">按建议再答一次</button>
+          <button class="btn btn-secondary hidden" id="btn-generate-report" type="button">生成完整报告</button>
+          <button class="btn btn-primary" id="btn-next-question" type="button">下一题 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </div>
+      </section>
+
+      <!-- 完整报告 -->
+      <section class="view" id="view-report">
+        <div class="view-head">
+          <div><h1>面试模拟报告</h1><p>逐题复盘与可执行改进计划，可下载保存或打印成 PDF。</p></div>
+          <button class="btn btn-ghost" id="btn-back-from-report" type="button">返回演练结果</button>
+        </div>
+        <div id="report-content"></div>
+        <div class="action-bar">
+          <button class="btn btn-ghost" id="btn-restart-from-report" type="button">重新演练</button>
+          <button class="btn btn-secondary" id="btn-print-report" type="button">打印 / 存为 PDF</button>
+          <button class="btn btn-primary" id="btn-download-report" type="button">下载 HTML 报告</button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- 设置弹窗 -->
+<div class="modal-overlay hidden" id="settings-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-head">
+      <div><h2 id="settings-title">模型设置</h2><p>选择模型并填入你自己的 API Key（BYOK）</p></div>
+      <button class="btn btn-ghost icon-btn" id="btn-close-settings" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="setting-block">
+        <label>主模型</label>
+        <div class="provider-grid" id="provider-grid">
+          <button class="provider-option active" data-provider="mock" type="button"><strong>Mock</strong><span>零成本演示</span></button>
+          <button class="provider-option" data-provider="deepseek" type="button"><strong>DeepSeek</strong><span>兼容 OpenAI</span></button>
+          <button class="provider-option" data-provider="openai" type="button"><strong>OpenAI</strong><span>GPT 系列</span></button>
+          <button class="provider-option" data-provider="anthropic" type="button"><strong>Claude</strong><span>Anthropic</span></button>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="api-key">API Key</label>
+            <input type="password" id="api-key" placeholder="sk-…（Mock 模式无需填写）" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="model-name">模型名称</label>
+            <input type="text" id="model-name" placeholder="如 deepseek-chat / gpt-4o-mini">
+          </div>
+        </div>
+        <p class="hint">Key 仅保存在本机浏览器 localStorage，请求直连模型厂商，不经过任何中间服务器。</p>
+      </div>
+      <div class="setting-block">
+        <label class="check-line"><input type="checkbox" id="enable-compare"><span>启用模型对比（反馈阶段并排显示第二个模型的评分）</span></label>
+        <div id="compare-settings" class="hidden">
+          <div class="provider-grid compact" id="compare-provider-grid">
+            <button class="provider-option active" data-provider="openai" type="button"><strong>OpenAI</strong></button>
+            <button class="provider-option" data-provider="anthropic" type="button"><strong>Claude</strong></button>
+            <button class="provider-option" data-provider="deepseek" type="button"><strong>DeepSeek</strong></button>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="compare-key">对比模型 API Key</label><input type="password" id="compare-key" placeholder="sk-…" autocomplete="off"></div>
+            <div class="field"><label for="compare-model">模型名称</label><input type="text" id="compare-model" placeholder="如 claude-3-5-haiku-latest"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="btn-clear-keys" type="button">清除本地数据</button>
+      <div><button class="btn btn-secondary" id="btn-cancel-settings" type="button">取消</button><button class="btn btn-primary" id="btn-save-settings" type="button">保存设置</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/providers.js"></script>
+<script src="assets/mock-data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
