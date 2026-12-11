@@ -32,6 +32,93 @@ function check(name, cond, extra) {
   console.log((cond ? 'PASS' : 'FAIL') + ' ' + name + (extra ? ' | ' + extra : ''));
 }
 
+// 独立 DOM：验证「换成自己的材料后，不再出现示例简历」
+async function runMaterialChecks() {
+  const dom2 = new JSDOM(html, {
+    runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true
+  });
+  const w = dom2.window, d = w.document;
+  w.scrollTo = () => {};
+  ['providers.js', 'mock-data.js', 'app.js'].forEach((f) => {
+    w.eval(fs.readFileSync(path.join(__dirname, 'assets', f), 'utf8'));
+  });
+  d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  await wait(400);
+  const q = (s) => d.querySelector(s);
+
+  // 1) 样例来源必须被明确标注
+  q('#btn-sample').click();
+  await wait(30);
+  check('样例材料来源被标注', q('#input-note').textContent.includes('内置样例简历'));
+  q('#btn-analyze').click();
+  await wait(1600);
+  const ds = q('#data-source').textContent;
+  check('解析页显示实际使用的简历', ds.includes('内置样例简历') && ds.includes('本地演示引擎'));
+  check('解析页提示可换成自己的简历', ds.includes('换成你自己的简历'));
+
+  // 2) PDF 上传必须被明确拒绝，不能把乱码塞进简历
+  q('#btn-back-2').click();
+  await wait(30);
+  const fileInput = q('#resume-file-input');
+  Object.defineProperty(fileInput, 'files', { configurable: true, value: [{ name: 'my_cv.pdf' }] });
+  fileInput.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await wait(30);
+  check('PDF 上传被明确拒绝', q('#resume-file-name').textContent.includes('暂不支持直接读取'));
+  check('PDF 未覆盖已有简历', q('#resume-text').value.includes('张同学'));
+
+  // 3) 链接 tab 未抓取时不允许拿旧材料解析
+  q('[data-group="jd"] [data-tab="link"]').click();
+  q('#jd-link').value = 'https://example.com/job/123';
+  q('#jd-link').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#btn-analyze').click();
+  await wait(30);
+  check('链接未抓取时不进入解析', q('#view-1').classList.contains('active'));
+  check('链接未抓取给出明确提示', q('#jd-link-status').textContent.includes('抓取页面正文'));
+
+  // 4) 抓取成功后正文写入 JD 并切回粘贴文本
+  w.fetch = () => Promise.resolve({
+    ok: true,
+    text: () => Promise.resolve('<html><body><script>bad()</script><h1>岗位：数据分析师</h1><p>负责 SQL 与 Python 数据分析，输出报表与指标体系，并跟进 AB 实验效果。</p></body></html>')
+  });
+  q('#btn-fetch-link').click();
+  await wait(400);
+  check('链接抓取写入页面正文', q('#jd-text').value.includes('数据分析师') && !q('#jd-text').value.includes('bad()'));
+  check('抓取后切回粘贴文本', q('[data-pane="jd-text"]').classList.contains('active'));
+  check('抓取状态明确反馈', q('#jd-link-status').textContent.includes('已抓取'));
+
+  // 5) 换成完全不同的自定义简历，全流程内容必须跟着变
+  const customResume = [
+    '李明',
+    '教育背景：某大学 统计学 硕士',
+    '工作经历：',
+    '星图电商 数据分析实习生 2025.01-2025.06',
+    '- 用 SQL 抽取订单数据搭建日报，覆盖 8 个业务指标，报表产出时间缩短 60%；',
+    '- 设计并复盘 3 组 AB 实验，用 Python 做显著性检验，推动首页改版，转化率提升 9%；',
+    '- 与运营团队协作做漏斗分析，定位结算页流失 22% 的主因。'
+  ].join('\n');
+  q('#resume-text').value = customResume;
+  q('#resume-text').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#company-name').value = '星澜数据';
+  q('#company-name').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#btn-analyze').click();
+  await wait(1600);
+  const exp = q('#experiences-list').textContent;
+  check('解析结果来自自定义简历', exp.includes('星图电商') && exp.includes('SQL'));
+  check('解析结果不再出现样例经历', !exp.includes('在线教育公司') && !exp.includes('课程预约') && !exp.includes('张同学'));
+  check('解析来源不再标为样例', !q('#data-source').textContent.includes('内置样例简历'));
+  q('#btn-to-score').click();
+  await wait(900);
+  check('自定义材料得到不同评分', q('#score-hero').textContent.includes('ATS 匹配分'));
+  q('#btn-skip-advice').click();
+  await wait(30);
+  q('[data-mode="familiar"]').click();
+  q('#btn-to-interview').click();
+  await wait(900);
+  check('面试题基于自定义经历', q('#q-title').textContent.includes('星图电商') || q('#q-title').textContent.includes('数据分析师'),
+    q('#q-title').textContent.slice(0, 60));
+  check('面试题不含样例专有内容', !q('#q-title').textContent.includes('课程预约'));
+}
+
 async function run() {
   await wait(400); // 等脚本加载 + init
 
@@ -212,6 +299,8 @@ async function run() {
   check('设置弹窗打开', !$('#settings-modal').classList.contains('hidden'));
   $('#btn-close-settings').click();
   check('设置弹窗关闭', $('#settings-modal').classList.contains('hidden'));
+
+  await runMaterialChecks();
 
   const failed = results.filter((r) => !r.ok);
   console.log('\n总计 ' + results.length + ' 项，通过 ' + (results.length - failed.length) + ' 项，失败 ' + failed.length + ' 项');

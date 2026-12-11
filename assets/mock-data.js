@@ -1,7 +1,8 @@
 /*
- * Inter U · Prompt 模板 + Mock 引擎
+ * Inter U · Prompt 模板 + 本地启发式引擎
  * prompts：所有 AI 任务的输出契约集中在这里，便于切换模型时保持一致。
- * mock：内置一套完整的演示数据，无 API Key 也能走通六阶段。
+ * mock：无 API Key 时的本地引擎。它读取用户实际输入的 JD / 简历 / 公司名，
+ *       动态生成解析、评分、建议、题目与反馈，不会返回固定样例内容。
  */
 (function (global) {
   'use strict';
@@ -28,6 +29,7 @@
         'dimensions 固定四项且顺序为：硬技能关键词覆盖率、语义相似度、经历相关性、量化成果。',
         '分数为 0-100 的整数，必须客观，不要一律给高分。只输出 JSON。',
         '\n【岗位 JD】\n' + ctx.jd,
+        '\n【原始简历】\n' + ctx.resume,
         '\n【解析结果】\n' + JSON.stringify(ctx.parse)
       ].join('\n');
     },
@@ -35,8 +37,9 @@
       return [
         '根据 ATS 评分结果给出 3-5 条可执行的简历优化建议，输出 JSON 对象，格式为：',
         '{"items":[{"title":"问题标题","detail":"为什么影响匹配","suggestion":"具体改法或可替换的表述"}]}',
-        '只输出 JSON。',
-        '\n【评分结果】\n' + JSON.stringify(ctx.score)
+        '建议必须针对 missingKeywords 与低分维度，不要泛泛而谈。只输出 JSON。',
+        '\n【评分结果】\n' + JSON.stringify(ctx.score),
+        '\n【原始简历】\n' + ctx.resume
       ].join('\n');
     },
     briefing: function (ctx) {
@@ -44,7 +47,7 @@
         '为完全不了解该岗位的候选人生成一份入门科普，输出 JSON 对象，格式为：',
         '{"content":"分段的简体中文说明，包含：岗位定位、核心职责、典型能力要求、面试常见考察点",',
         '"quiz":{"question":"检验理解的小问题","options":["选项A","选项B","选项C"],"correctIndex":0,"explanation":"解析"}}',
-        'content 中可使用 \n 换行，不要使用 Markdown 标题符号；开头要点名目标公司，并说明这家公司做/what 业务，不要写成通用科普。只输出 JSON。',
+        'content 中可使用 \n 换行，不要使用 Markdown 标题符号；开头要点名目标公司，并结合给出的 JD 说明这个岗位具体做什么，不要写成通用科普。只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供，请以「目标公司」指代，不要编造具体公司'),
         '\n【岗位 JD】\n' + ctx.jd
       ].join('\n');
@@ -129,7 +132,7 @@
     }
   };
 
-  // ---------- 样例材料 ----------
+  // ---------- 样例材料（仅用于「一键载入样例」演示） ----------
   var samples = {
     company: '云舟科技（企业服务 SaaS 公司）',
     jd: [
@@ -172,99 +175,218 @@
     ].join('\n')
   };
 
-  // ---------- Mock 引擎：按 task 返回预设 JSON ----------
+  // ---------- 本地启发式引擎：只读用户真实材料 ----------
+  // 领域/能力词表，用于从 JD 中识别「可评分的关键词」；刻意不含「上线 / 复盘」等通用动词
+  var LEXICON = [
+    'B 端', 'C 端', 'To B', 'To C', '企业服务', 'SaaS', 'PaaS', 'AB 实验', 'A/B 测试',
+    'PRD', 'BRD', 'MRD', 'Axure', 'Figma', 'Sketch', 'SQL', 'Excel', 'Python',
+    'Java', 'JavaScript', 'React', 'Vue', 'Node.js', 'Tableau', 'Power BI', 'Jira',
+    '敏捷', 'Scrum', '需求调研', '需求分析', '需求优先级', '需求管理', '产品设计',
+    '原型设计', '交互设计', '用户调研', '用户访谈', '客户访谈', '竞品分析',
+    '数据分析', '数据埋点', '漏斗分析', '跨部门协作', '项目管理', '客户成功',
+    '客户管理', '企业客户', '业务流程', '转化率', '留存率', '用户增长',
+    '用户运营', '内容运营', '活动运营', '商业化', '增长实验', '产品规划',
+    '指标体系', '报表', '数据可视化', '机器学习', '深度学习', '大模型',
+    'Prompt', 'RAG', 'LLM', '推荐算法', '数据挖掘', 'API', '微服务', '数据库'
+  ];
+  var QUIZ_DISTRACTORS = ['区块链底层开发', '影视后期剪辑', '临床护理操作', '精算建模', '报关实务', '同声传译'];
+
+  function norm(s) { return String(s || '').toLowerCase().replace(/[\s\-_/]/g, ''); }
+  function uniq(arr) {
+    var seen = {}, out = [];
+    arr.forEach(function (x) { if (x && !seen[x]) { seen[x] = 1; out.push(x); } });
+    return out;
+  }
+  function lines(text) {
+    return String(text || '').split(/\r?\n/).map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length > 0; });
+  }
+  function short(s, n) {
+    var t = String(s || '').replace(/\s+/g, ' ').trim();
+    return t.length > n ? t.slice(0, n) + '…' : t;
+  }
+  // 关键词只认「JD 里实际出现的词」
+  function jdKeywords(jd) {
+    var flat = norm(jd);
+    return uniq(LEXICON.filter(function (k) { return flat.indexOf(norm(k)) !== -1; }));
+  }
+  function inText(text, k) { return norm(text).indexOf(norm(k)) !== -1; }
+  function roleOf(jd) {
+    var m = String(jd || '').match(/岗位[:：]\s*([^\n]+)/);
+    if (m) return short(m[1], 36);
+    var first = lines(jd)[0];
+    return first ? short(first, 36) : '目标岗位';
+  }
+  // 从简历逐行抽取真实经历：跳过章节标题、技能清单、教育与英语行
+  function extractExperiences(resume) {
+    var out = [], context = '';
+    var skip = /^(教育背景|实习经历|工作经历|项目经历|技能|英语|个人简介|自我评价|获奖|荣誉|证书|联系方式|姓名|电话|邮箱)/;
+    lines(resume).forEach(function (line) {
+      var clean = line.replace(/^[-•*·\d.、)\s]+/, '').replace(/[；;，,。]\s*$/, '').trim();
+      if (clean.length < 8 || skip.test(clean)) return;
+      // 公司 / 项目 / 职位行：短且带日期范围，作为后续经历的前缀
+      if (clean.length < 34 && /\d{4}[.\-]\d{1,2}/.test(clean) && !/[：:]/.test(clean)) { context = clean; return; }
+      if (clean.length < 20 && !/[，,。；;]/.test(clean) && !/\d/.test(clean)) { context = clean; return; }
+      out.push((context ? context + '：' : '') + short(clean, 110));
+    });
+    var picked = uniq(out);
+    if (!picked.length) {
+      // 兜底：整段材料按句切分，绝不返回样例内容
+      picked = String(resume || '').split(/[。；;\n]/).map(function (s) { return short(s, 110); })
+        .filter(function (s) { return s.length > 8; }).slice(0, 5);
+    }
+    return picked.slice(0, 6);
+  }
+  // 从 JD 逐行抽取核心要求：编号行、职责行、要求行
+  function extractRequirements(jd) {
+    var out = [];
+    lines(jd).forEach(function (line) {
+      var clean = line.replace(/^[-•*·\s]+/, '').replace(/^\d+[.、)]\s*/, '')
+        .replace(/[；;，,。]\s*$/, '').trim();
+      if (clean.length < 6) return;
+      if (/^(岗位职责|任职要求|岗位要求|职位要求|岗位描述|工作职责|任职要求)[:：]?$/.test(clean)) return;
+      if (/^(岗位|公司)[:：]/.test(clean) && clean.length < 32) return;
+      out.push(short(clean, 110));
+    });
+    return uniq(out).slice(0, 8);
+  }
+  function quantScore(resume) {
+    var nums = String(resume || '').match(/\d+(?:\.\d+)?\s*%?/g) || [];
+    return { count: nums.length, score: Math.max(25, Math.min(95, 32 + nums.length * 6)) };
+  }
+
   var mockResponders = {
-    parse: function () {
+    parse: function (ctx) {
       return {
-        experiences: [
-          '在线教育公司产品实习：负责家长端小程序课程预约模块，访谈 12 位用户，输出 Axure 原型与 PRD，协同研发上线，转化率提升 15%',
-          '在线教育公司：通过 Excel 分析预约漏斗，定位时间选择步骤 40% 流失率并提出优化方案',
-          '电商平台运营实习：参与新用户增长活动，活动页配置与数据跟踪，新增用户 2000+',
-          '校园二手交易平台课程项目：担任产品负责人，完成需求调研、竞品分析与功能设计，使用 SQL 完成基础数据查询'
-        ],
-        requirements: [
-          'B 端产品经理，负责企业客户管理模块的需求调研与产品设计',
-          '撰写 PRD 并推动研发落地',
-          '通过数据分析定位产品问题，输出优化方案并跟进 AB 实验',
-          '跨部门协作：研发、设计、销售，把控需求优先级',
-          '客户访谈，提炼 B 端场景真实痛点',
-          '熟练使用 Axure 或 Figma 进行原型设计',
-          '掌握 SQL 者优先，具备基础数据分析能力',
-          '对 SaaS 行业有兴趣'
-        ]
+        experiences: extractExperiences(ctx.resume),
+        requirements: extractRequirements(ctx.jd)
       };
     },
-    score: function () {
+    score: function (ctx) {
+      var jd = ctx.jd || '', resume = ctx.resume || '';
+      var parse = ctx.parse || {};
+      var keys = jdKeywords(jd);
+      var reqs = parse.requirements || extractRequirements(jd);
+      var exps = parse.experiences || extractExperiences(resume);
+      if (!keys.length) {
+        // JD 不在词表覆盖范围内时，退化为从要求里取短语，仍然只依赖用户输入
+        keys = reqs.slice(0, 6).map(function (r) { return short(r.replace(/[，。、（）()：:]/g, ''), 6); })
+          .filter(function (k) { return k.length >= 2; });
+      }
+      var hit = keys.filter(function (k) { return inText(resume, k); });
+      var missing = keys.filter(function (k) { return !inText(resume, k); });
+      var cover = keys.length ? Math.round(hit.length / keys.length * 100) : 50;
+      cover = Math.max(18, Math.min(95, cover));
+      var expText = exps.join(' ');
+      var overlap = keys.length ? keys.filter(function (k) { return inText(expText, k); }).length / keys.length : 0.3;
+      var semantic = Math.max(25, Math.min(92, Math.round(30 + overlap * 65)));
+      var relevance = Math.max(25, Math.min(92, Math.round(26 + overlap * 50 + Math.min(exps.length, 6) * 3)));
+      var quant = quantScore(resume);
+      var missingOut = missing.slice(0, 8);
+      // 关键词太少时，用 JD 要求里简历确实没有的短语补足，保证建议可用
+      if (missingOut.length < 3) {
+        reqs.forEach(function (r) {
+          if (missingOut.length >= 5) return;
+          var phrase = short(r.replace(/[，。、（）()：:]/g, ''), 8);
+          if (phrase.length >= 3 && !inText(resume, phrase) && missingOut.indexOf(phrase) === -1) missingOut.push(phrase);
+        });
+      }
       return {
         dimensions: [
-          { name: '硬技能关键词覆盖率', score: 60, evidence: '命中 PRD、Axure、Figma、SQL、用户调研；缺少 AB 实验、SaaS、企业客户管理' },
-          { name: '语义相似度', score: 55, evidence: '经历围绕 C 端教育小程序，与 B 端企业服务的场景语义存在差距' },
-          { name: '经历相关性', score: 52, evidence: '有产品设计全流程经历，但缺少 B 端 / 企业服务相关项目' },
-          { name: '量化成果', score: 68, evidence: '转化率提升 15%、漏斗流失 40%、新增用户 2000+，量化意识较好' }
+          { name: '硬技能关键词覆盖率', score: cover, evidence: 'JD 关键词命中 ' + hit.length + '/' + keys.length + '（' + (short(hit.join('、'), 46) || '无') + '）' },
+          { name: '语义相似度', score: semantic, evidence: '经历描述与 JD 关键词的重合度约 ' + Math.round(overlap * 100) + '%' },
+          { name: '经历相关性', score: relevance, evidence: '简历提取到 ' + exps.length + ' 条经历，其中与 JD 要求相关的表述约 ' + Math.round(overlap * 100) + '%' },
+          { name: '量化成果', score: quant.score, evidence: '简历中含 ' + quant.count + ' 处数字/百分比表述' + (quant.count < 4 ? '，量化偏少' : '') }
         ],
-        missingKeywords: ['B 端 / 企业服务', 'SaaS', 'AB 实验', '需求优先级', '跨部门协作'],
-        summary: '具备产品基本功与量化意识，但 C 端经历与 B 端岗位的场景不匹配，需强化企业服务叙事。'
+        missingKeywords: missingOut,
+        summary: '简历命中「' + (short(hit.join('、'), 40) || '较少') + '」，但缺少「' +
+          (short(missingOut.slice(0, 3).join('、'), 40) || '部分') + '」等 JD 明确要求；建议先补齐可迁移的能力证据。'
       };
     },
-    advice: function () {
-      return {
-        items: [
-          {
-            title: '缺少 B 端 / 企业服务关键词',
-            detail: 'JD 明确要求 B 端产品经验，而简历通篇是家长端小程序等 C 端场景，ATS 很难识别相关性。',
-            suggestion: '在实习描述开头补充一句定位，例如「面向企业客户的产品设计实践」，并说明与 B 端可迁移的能力。'
-          },
-          {
-            title: '未体现 AB 实验与需求优先级',
-            detail: '这两项是 JD 的高频要求，简历中完全没有对应表述。',
-            suggestion: '把漏斗优化经历改写为「提出 AB 实验方案验证时间选择器改版，并按影响面 / 开发成本排定需求优先级」。'
-          },
-          {
-            title: '跨部门协作写得过于笼统',
-            detail: '只写了「协同 3 名研发」，没有体现与设计、销售等多方协作的过程。',
-            suggestion: '改为「与设计、研发、销售三方评审需求，按客户反馈调整优先级，推动功能按期上线」。'
-          },
-          {
-            title: '缺少对 SaaS 行业的主动表达',
-            detail: 'JD 提到对 SaaS 有兴趣，简历和项目里都没有相关信号。',
-            suggestion: '在项目经历后加一句「持续关注 SaaS 领域，拆解过 XX 产品的客户管理模块」，用具体动作代替兴趣声明。'
-          }
-        ]
-      };
+    advice: function (ctx) {
+      var s = ctx.score || {};
+      var missing = s.missingKeywords || [];
+      var dims = s.dimensions || [];
+      var items = missing.slice(0, 4).map(function (k) {
+        return {
+          title: '简历未体现「' + k + '」',
+          detail: '这是 JD 里的明确要求，但在你上传的简历中找不到对应表述，ATS 与面试官都会注意到这一处缺口。',
+          suggestion: '在相关经历里补一句能体现「' + k + '」的具体动作或结果；若确实没做过，用可迁移的能力说明，不要硬塞关键词。'
+        };
+      });
+      var weak = dims.filter(function (d) { return Number(d.score) < 60; });
+      weak.slice(0, 2).forEach(function (d) {
+        items.push({
+          title: d.name + '偏低（' + d.score + ' 分）',
+          detail: d.evidence || '这一维度在本次匹配中得分较低。',
+          suggestion: d.name === '量化成果'
+            ? '为每段经历补一个可解释的数字（基线、动作、结果、计算口径），没有精确数据时用估算并说明口径。'
+            : '把简历里最相关的经历改写成 JD 使用的表述，并补上能证明能力的具体动作与结果。'
+        });
+      });
+      while (items.length < 3) {
+        items.push({
+          title: '关键经历缺少可验证的细节',
+          detail: '简历里的经历描述偏概括，追问时容易暴露证据链不完整。',
+          suggestion: '挑一段最重要的经历，按「背景—我的任务—我做的动作—结果」重写，并明确哪些是你独立完成的。'
+        });
+      }
+      return { items: items.slice(0, 5) };
     },
     briefing: function (ctx) {
       var company = ctx.company || '目标公司';
+      var jd = ctx.jd || '';
+      var role = roleOf(jd);
+      var reqs = extractRequirements(jd);
+      var keys = jdKeywords(jd);
+      var duties = reqs.slice(0, 4);
+      var correct = keys[0] || (reqs[0] ? short(reqs[0], 12) : '岗位核心能力');
+      var opts = [correct];
+      QUIZ_DISTRACTORS.forEach(function (d) {
+        if (opts.length < 4 && !inText(jd, d)) opts.push(d);
+      });
+      while (opts.length < 3) opts.push('与目标岗位无关的技能');
       return {
         content: [
-          '【公司与岗位定位】你面试的是「' + company + '」，这是一家企业服务 SaaS 公司。' + company + '的 B 端产品经理服务的是企业客户，核心目标是把企业的业务流程转化为可用、高效的软件产品。和 C 端产品相比，它更强调流程严谨性、角色权限和可配置性，用户口碑往往来自「能不能把活干完」。',
+          '【公司与岗位定位】你面试的是「' + company + '」的「' + role + '」。下面这份说明完全基于你提供的 JD，不套用通用岗位模板。',
           '',
-          '【核心职责】一是需求调研：通过客户访谈、工单和数据分析找到真实痛点；二是产品设计：把模糊需求拆解成 PRD、原型和验收标准；三是跨部门推动：和研发、设计、销售对齐优先级，保证项目按期落地；四是效果验证：用数据和 AB 实验判断改版是否真的解决问题。',
+          '【核心职责】' + (duties.length
+            ? duties.map(function (d, i) { return (i + 1) + '. ' + d; }).join(' ')
+            : 'JD 中未给出明确职责条目，建议以你粘贴的岗位描述原文为准。'),
           '',
-          '【典型能力要求】结构化的需求拆解能力、基础数据分析（SQL 是加分项）、原型工具（Axure / Figma）、以及能把技术语言和业务语言互相翻译的沟通能力。',
+          '【典型能力要求】' + (keys.length
+            ? 'JD 反复出现或明确要求的关键词包括：' + keys.slice(0, 8).join('、') + '。准备面试故事时，尽量让每段经历都能落到其中一两项上。'
+            : '请回到 JD 原文，把「任职要求」逐条圈出来，作为准备清单。'),
           '',
-          '【面试常见考察点】面试官最常问三类问题：你如何从零做一次需求调研、遇到需求和资源冲突时怎么排优先级、以及用数据证明你做的改动有效。宝洁八大问中的「说服他人」「团队冲突」也经常出现在这个岗位上。'
+          '【面试常见考察点】一是围绕上面职责问「你具体做过什么」；二是针对能力关键词问「你怎么证明」；三是问你为什么选择「' + company + '」。宝洁八大问中的「说服他人」「团队冲突」「失败复盘」几乎必考，建议提前准备可复用的母题。'
         ].join('\n'),
         quiz: {
-          question: '与 C 端产品相比，B 端产品设计最需要优先考虑的是？',
-          options: ['视觉风格的年轻化', '业务流程的严谨性与角色权限', '社交传播系数', '首页的转化率'],
-          correctIndex: 1,
-          explanation: 'B 端产品服务企业协作场景，流程严谨性和权限体系直接决定产品能否被客户采用，是最核心的设计约束。'
+          question: '下面哪一项是这份 JD 明确要求的能力或关键词？',
+          options: opts,
+          correctIndex: 0,
+          explanation: '「' + correct + '」出现在你提供的 JD 里；其他选项与该岗位描述无关。'
         }
       };
     },
     questions: function (ctx) {
       var company = ctx.company || '目标公司';
+      var exps = (ctx.parse && ctx.parse.experiences) || [];
+      var keys = jdKeywords(ctx.jd);
+      var role = roleOf(ctx.jd);
+      var e0 = exps[0] || role;
+      var e1 = exps[1] || e0;
+      var focus = keys[0] || '岗位的核心要求';
       return {
         questions: [
           {
             type: 'JD定制题',
-            title: '你在在线教育公司负责过家长端小程序的课程预约模块。请讲一次你从用户访谈到功能上线的完整过程，你是怎么确定需求优先级的？',
-            hint: '用 STAR 结构，重点讲清「依据什么排序」和「最终取舍了什么」。'
+            title: '你的简历里写到「' + short(e0, 46) + '」。请讲一次完整的过程：当时的背景是什么，你具体做了哪几件事，最后结果如何？',
+            hint: '用 STAR 结构，把「我做了什么」和「团队做了什么」分开，并主动联系 JD 中的「' + focus + '」。'
           },
           {
             type: 'JD定制题',
-            title: '你提到通过漏斗分析发现时间选择步骤流失率 40%。如果让你在这个 B 端企业客户管理模块上做类似的优化，你会怎么设计验证方案？',
-            hint: '把你的数据分析方法迁移到 B 端场景，主动提到 AB 实验和指标定义。'
+            title: '你还提到「' + short(e1, 46) + '」。如果把这段经验迁移到「' + role + '」，你会怎么调整做法？',
+            hint: '说清哪些方法可复用、哪些因为岗位场景不同必须改，最好举一个具体动作。'
           },
           {
             type: '宝洁八大问',
@@ -273,12 +395,12 @@
           },
           {
             type: '企业认知题',
-            title: '你为什么想加入「' + company + '」？结合这家公司的业务，说说你对它所在的企业服务赛道的理解，以及你能贡献什么。',
+            title: '你为什么想加入「' + company + '」？结合这家公司的业务，说说你对它所在赛道的理解，以及你能贡献什么。',
             hint: '点名目标公司，结合它的业务和 JD 职责作答；说明你为进入这家公司做了哪些具体准备，不要泛泛谈行业。'
           },
           {
             type: '压力追问',
-            title: '如果研发告诉你需求太多做不完，而销售又承诺客户这个月必须上线，你会怎么处理？',
+            title: '如果研发告诉你需求太多做不完，而业务方又承诺这个月必须上线，你会怎么处理？',
             hint: '展示优先级框架和沟通动作，不要只说「我会协调」。'
           }
         ]
@@ -300,15 +422,65 @@
         ],
         strengths: [
           hasNumber ? '回答中包含具体数字，结果可衡量，这是加分项。' : '回答覆盖了问题的主要方面，没有明显跑题。',
-          '能结合简历中的真实经历作答，可信度较高。',
+          '能结合自己简历中的经历作答，可信度较高。',
           len > 120 ? '细节充分，面试官能够理解你的具体动作。' : '表达简洁，没有冗长的铺垫。'
         ],
         improvements: [
           hasStar ? 'STAR 结构基本完整，但「结果」部分可以再明确你个人贡献的边界。' : '建议按情境—任务—行动—结果组织，尤其是把「我做了什么」和「团队做了什么」分开。',
           hasNumber ? '数字已有，但可以补充对比基线，例如从多少提升到多少。' : '补充可量化的结果，例如转化率、效率提升、用户规模，会让回答更有说服力。',
-          '这道题指向 B 端场景，可以主动把 C 端经验迁移过来，说明哪些方法可复用。'
+          '回答要紧扣题目问的场景，主动把简历里的方法迁移到目标岗位，说明哪些经验可复用，不要停在通用描述。'
         ],
         followup: '如果重来一次，你会在这件事上做哪一点不同的决定？为什么？'
+      };
+    },
+    suggest: function (ctx) {
+      var answer = ctx.answer || '';
+      var exps = ctx.experiences || [];
+      var expText = exps.join(' ');
+      var num = (expText.match(/\d+(?:\.\d+)?%?/) || [])[0];
+      var example = num ? '，例如你简历里的「' + num + '」' : '';
+      var weakSpots = [];
+
+      if (answer.length > 0 && answer.length < 60) {
+        weakSpots.push({
+          original: answer.length > 34 ? answer.slice(0, 34) + '…' : answer,
+          problem: '回答偏短，缺少情境与动作的细节，面试官无法判断你具体做了什么。',
+          rewrite: '按「背景—任务—我做了什么—结果」四步展开，每步至少一句具体动作。'
+        });
+      }
+      if (!/\d/.test(answer)) {
+        weakSpots.push({
+          original: '「' + (answer.slice(0, 20) || '……') + '」中没有数字',
+          problem: '结果不可衡量，面试官无法判断这件事的影响有多大。',
+          rewrite: '补一个你简历里真实存在的数字' + example + '，并说明计算口径。'
+        });
+      }
+      if (!/背景|情境|当时|任务|于是|行动|最终|结果/.test(answer)) {
+        weakSpots.push({
+          original: '叙事没有区分「当时的情况」和「我采取的行动」',
+          problem: '缺 STAR 结构，容易讲成一堆结论，面试官抓不到你的个人贡献。',
+          rewrite: '用「当时……我的任务是……我做了三件事……最终……」把句子串起来。'
+        });
+      }
+      if (!weakSpots.length) {
+        weakSpots.push({
+          original: '整体表达完整，但个人贡献边界仍可更清晰',
+          problem: '「我」和「团队」的动作混在一起，追问时容易被质疑。',
+          rewrite: '把属于团队的部分和属于你的决策分开说，明确「我负责的是其中哪一步」。'
+        });
+      }
+
+      var reference = [
+        '（背景）当时我在《你简历里的某个项目》负责《具体模块》，遇到了《一个可描述的困难或目标》。',
+        '（任务）我的任务是《你要达成的目标》，并且要在《某个约束，如时间或资源》下完成。',
+        '（行动）我先《你做的第一件事，如访谈用户 / 拉数据》，发现《一个具体发现》；接着《你的关键决策》，把方案按《你的排序标准》排了优先级；然后《你怎么推动他人一起做》。',
+        '（结果）最终《一个可量化的结果' + example.replace(/^，例如/, '，如') + '》，其中我个人的贡献是《你独立负责的那一步》。'
+      ].join('\n');
+
+      return {
+        reference: reference,
+        weakSpots: weakSpots.slice(0, 4),
+        note: '《》里的内容请替换成你简历里真实发生过的事，不要照抄示范里的占位文字。'
       };
     },
     verify: function (ctx) {
@@ -318,7 +490,6 @@
       var seen = {};
 
       // 从回答中抽取带数字的事实声明，与简历按 token 精确对账
-      // 用整个数字串匹配，避免「15%」里的「5」被误认为简历有「5 人」
       var numRe = /(\d+(?:\.\d+)?\s*%?)/g;
       var resumeTokens = (resume.match(/\d+(?:\.\d+)?\s*%?/g) || []).map(function (t) { return t.replace(/\s/g, ''); });
       var m;
@@ -336,8 +507,7 @@
         });
       }
 
-      // 检查强角色词：面试官最常在这里抓"包装过度"
-      // 只有当简历出现同一个词时才算有依据；仅有「负责」不等于「带领」
+      // 检查强角色词：只有当简历出现同一个词时才算有依据
       ['主导', '独立负责', '带领', '从0到1', '从 0 到 1', '统筹'].forEach(function (w) {
         if (answer.indexOf(w) !== -1 && claims.length < 6) {
           var normalizedW = w.replace(/\s/g, '');
@@ -378,7 +548,6 @@
       var lowScores = reviews.filter(function (r) { return (Number(r.score) || 0) < 65; });
       var verifySummary = ctx.verifySummary || {};
 
-      // 从各题改进建议里提取高频短板
       var gaps = [];
       reviews.forEach(function (r) {
         (r.improvements || []).forEach(function (imp) {
@@ -388,7 +557,7 @@
           if (imp.indexOf('STAR') !== -1 || imp.indexOf('结构') !== -1) {
             if (gaps.indexOf('叙事结构松散，行动与结果边界不清') === -1) gaps.push('叙事结构松散，行动与结果边界不清');
           }
-          if (imp.indexOf('B 端') !== -1 || imp.indexOf('场景') !== -1) {
+          if (imp.indexOf('岗位') !== -1 || imp.indexOf('场景') !== -1 || imp.indexOf('迁移') !== -1) {
             if (gaps.indexOf('经历场景与目标岗位存在距离，迁移表达不足') === -1) gaps.push('经历场景与目标岗位存在距离，迁移表达不足');
           }
         });
@@ -401,7 +570,7 @@
       if (verifySummary.risk === 'low') strengths.push('回答与简历一致，没有明显的包装过度');
       if (!strengths.length) strengths.push('能够完整回答问题，没有明显跑题');
 
-      // 覆盖度用 3-4 字滑动窗口匹配，避免固定切块把词切断；同时兼容「数据分析 / 分析数据」这类倒装表达
+      // 覆盖度用 3-4 字滑动窗口匹配，兼容「数据分析 / 分析数据」这类倒装表达
       var stopChars = /[，。、（）()：:]/g;
       var filler = /负责|通过|参与|进行|完成|主导|协助|以及|的|和|与|及|对|为/g;
       var coverage = requirements.map(function (req) {
@@ -409,16 +578,13 @@
         var keys = [];
         (clean.match(/[\u4e00-\u9fa5A-Za-z]{3,}/g) || []).forEach(function (chunk) {
           for (var len = 4; len >= 3; len--) {
-            for (var i = 0; i + len <= chunk.length; i++) {
-              keys.push(chunk.slice(i, i + len));
-            }
+            for (var i = 0; i + len <= chunk.length; i++) keys.push(chunk.slice(i, i + len));
           }
         });
         var hit = reviews.some(function (r) {
           var text = (r.question || '') + (r.answer || '');
           return keys.some(function (k) {
             if (text.indexOf(k) !== -1) return true;
-            // 四字词常见倒装：数据分析 ↔ 分析数据
             if (k.length === 4 && text.indexOf(k.slice(2) + k.slice(0, 2)) !== -1) return true;
             return false;
           });
@@ -432,6 +598,7 @@
         };
       });
 
+      var focusReq = requirements[0] ? short(requirements[0], 24) : '目标岗位的核心要求';
       var actions = [];
       if (gaps.indexOf('结果缺少量化，说服力不足') !== -1) {
         actions.push({
@@ -458,10 +625,10 @@
         });
       }
       actions.push({
-        priority: 'P1', title: '把 C 端经历翻译成 B 端语言',
-        what: '针对目标岗位，把每段经历按「流程严谨性、角色权限、可配置性、业务目标」四个角度重新描述。',
-        how: '找一个你做过的功能，分别写 C 端版本和 B 端版本的介绍，对比差异；再用这套语言回答「你为什么转方向」。',
-        why: '你的经历与目标岗位场景存在距离，直接搬运会被认为不理解 B 端产品。'
+        priority: 'P1', title: '把既有经历翻译成目标岗位语言',
+        what: '针对「' + focusReq + '」，把每段经历按 JD 使用的关键词重新描述。',
+        how: '找一段你做过的事，分别写「原版本」和「面向目标岗位的版本」，对比用词差异；再用这套语言回答「你为什么转方向」。',
+        why: '你的经历与目标岗位场景存在距离，直接搬运会被认为不理解这个岗位。'
       });
       actions.push({
         priority: 'P1', title: '为宝洁八大问准备可复用母题',
@@ -490,62 +657,13 @@
         actions: actions
       };
     },
-    suggest: function (ctx) {
-      var answer = ctx.answer || '';
-      var q = ctx.question || '';
-      var weakSpots = [];
-
-      // 从原回答里识别可改进的表达，逐条给可替换的说法
-      if (answer.length > 0 && answer.length < 60) {
-        weakSpots.push({
-          original: answer.length > 34 ? answer.slice(0, 34) + '…' : answer,
-          problem: '回答偏短，缺少情境与动作的细节，面试官无法判断你具体做了什么。',
-          rewrite: '按「背景—任务—我做了什么—结果」四步展开，每步至少一句具体动作。'
-        });
-      }
-      if (!/\d/.test(answer)) {
-        weakSpots.push({
-          original: '「' + (answer.slice(0, 20) || '……') + '」中没有数字',
-          problem: '结果不可衡量，面试官无法判断这件事的影响有多大。',
-          rewrite: '补一个你简历里真实存在的数字，如「转化率提升 15%」「流失率 40%」「新增用户 2000+」，并说明计算口径。'
-        });
-      }
-      if (!/背景|情境|当时|任务|于是|行动|最终|结果/.test(answer)) {
-        weakSpots.push({
-          original: '叙事没有区分「当时的情况」和「我采取的行动」',
-          problem: '缺 STAR 结构，容易讲成一堆结论，面试官抓不到你的个人贡献。',
-          rewrite: '用「当时……我的任务是……我做了三件事……最终……」把句子串起来。'
-        });
-      }
-      if (!weakSpots.length) {
-        weakSpots.push({
-          original: '整体表达完整，但个人贡献边界仍可更清晰',
-          problem: '「我」和「团队」的动作混在一起，追问时容易被质疑。',
-          rewrite: '把属于团队的部分和属于你的决策分开说，明确「我负责的是其中哪一步」。'
-        });
-      }
-
-      var reference = [
-        '（背景）当时我在《你简历里的某个项目》负责《具体模块》，遇到了《一个可描述的困难或目标》。',
-        '（任务）我的任务是《你要达成的目标》，并且要在《某个约束，如时间或资源》下完成。',
-        '（行动）我先《你做的第一件事，如访谈用户 / 拉数据》，发现《一个具体发现》；接着《你的关键决策》，把方案按《你的排序标准》排了优先级；然后《你怎么推动他人一起做》。',
-        '（结果）最终《一个可量化的结果，如转化率提升 15%》，其中我个人的贡献是《你独立负责的那一步》。'
-      ].join('\n');
-
-      return {
-        reference: reference,
-        weakSpots: weakSpots.slice(0, 4),
-        note: '《》里的内容请替换成你简历里真实发生过的事，不要照抄示范里的占位文字。'
-      };
-    },
     followups: function (ctx) {
       var q = ctx.question || '';
       var a = ctx.answer || '';
-      // 从回答里取一个具体名词，让追问"咬住"用户的原话
-      var focus = '';
-      var m = a.match(/(课程预约|预约模块|漏斗|访谈|原型|PRD|Axure|SQL|AB实验|转化率|需求优先级)/);
-      if (m) focus = m[1];
-
+      // 从回答里取一个具体名词，让追问"咬住"用户的原话（不再依赖样例专有词）
+      var m = a.match(/[\u4e00-\u9fa5]{2,6}(?:模块|系统|平台|项目|流程|方案|数据|用户|实验|指标|工具|原型|需求)/) ||
+        a.match(/[A-Za-z]{3,12}/) || a.match(/\d+(?:\.\d+)?%?/);
+      var focus = m ? m[0] : '';
       var base = focus ? '你刚才提到「' + focus + '」，' : '你刚才的回答里，';
       var questions;
       if (q.indexOf('优先级') !== -1 || q.indexOf('研发') !== -1) {
@@ -577,11 +695,11 @@
   };
 
   /**
-   * Mock 调用：模拟网络延迟后返回预设结果
+   * Mock 调用：模拟网络延迟后，基于 ctx 里的真实材料返回结果
    */
   function call(task, ctx) {
     var responder = mockResponders[task];
-    if (!responder) return Promise.reject(new Error('未知的 Mock 任务：' + task));
+    if (!responder) return Promise.reject(new Error('未知的本地任务：' + task));
     var delay = 320 + Math.random() * 280;
     return new Promise(function (resolve) {
       setTimeout(function () { resolve(responder(ctx || {})); }, delay);
@@ -593,4 +711,4 @@
     samples: samples,
     mock: { call: call }
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

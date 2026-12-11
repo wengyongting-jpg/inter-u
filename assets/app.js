@@ -15,6 +15,7 @@
     resume: '',
     company: '',
     companyInfo: '',
+    sources: { jd: '', resume: '' },
     config: { provider: 'mock', model: '', apiKey: '' },
     compare: { enabled: false, provider: 'openai', model: '', apiKey: '' },
     parse: null,
@@ -135,11 +136,24 @@
     $('#resume-counter').textContent = state.resume.length + ' 字';
     var ok = state.jd.length > 20 && state.resume.length > 20;
     $('#btn-analyze').disabled = !ok;
-    $('#input-note').textContent = ok ? '材料已就绪，可以开始解析' : '至少需要 JD 和简历各一份材料（每份 20 字以上）';
+    var src = state.sources.resume ? '，简历来源：' + state.sources.resume : '';
+    $('#input-note').textContent = ok
+      ? '材料已就绪（JD ' + state.jd.length + ' 字 / 简历 ' + state.resume.length + ' 字' + src + '）'
+      : '至少需要 JD 和简历各一份材料（每份 20 字以上）';
     $('#input-note').parentNode.classList.toggle('note-warn', !ok);
   }
 
   // ---------- 阶段 1：输入 ----------
+  function setSource(kind, label) { state.sources[kind] = label; }
+  function activeTab(group) {
+    var t = $('.input-tabs[data-group="' + group + '"] .input-tab.active');
+    return t ? t.getAttribute('data-tab') : '';
+  }
+  function switchTab(group, name) {
+    var t = $('.input-tabs[data-group="' + group + '"] .input-tab[data-tab="' + name + '"]');
+    if (t) t.click();
+  }
+
   function bindInput() {
     $$('.input-tabs').forEach(function (tabs) {
       var group = tabs.getAttribute('data-group');
@@ -154,31 +168,83 @@
       });
     });
 
-    $('#jd-text').addEventListener('input', function () { state.jd = this.value; refreshInputState(); });
-    $('#resume-text').addEventListener('input', function () { state.resume = this.value; refreshInputState(); });
+    $('#jd-text').addEventListener('input', function () {
+      state.jd = this.value; setSource('jd', '粘贴文本'); refreshInputState();
+    });
+    $('#resume-text').addEventListener('input', function () {
+      state.resume = this.value; setSource('resume', '粘贴文本'); refreshInputState();
+    });
     $('#company-name').addEventListener('input', function () { state.company = this.value.trim(); });
 
     ['jd', 'resume'].forEach(function (kind) {
       $('#' + kind + '-file-input').addEventListener('change', function () {
         var file = this.files[0];
         if (!file) return;
+        var note = $('#' + kind + '-file-name');
+        // PDF / DOCX 是二进制格式，readAsText 只会得到乱码，明确拒绝而不是静默塞进解析
+        if (/\.(pdf|docx|doc)$/i.test(file.name)) {
+          note.textContent = '暂不支持直接读取 ' + file.name + '。请打开文件复制正文，粘贴到「粘贴文本」，或另存为 TXT / MD 后上传。';
+          note.classList.add('file-warn');
+          toast('PDF / DOCX 请复制正文粘贴');
+          this.value = '';
+          return;
+        }
         var reader = new FileReader();
         reader.onload = function () {
           var text = String(reader.result || '');
+          var garbage = (text.match(/[\u0000-\u0008\uFFFD]/g) || []).length;
+          if (garbage > 10 || text.replace(/[^\u4e00-\u9fa5A-Za-z0-9\s，。、；：%]/g, '').length < 20) {
+            note.textContent = '文件内容看起来不是纯文本，未采用。请复制正文粘贴或另存为 TXT / MD。';
+            note.classList.add('file-warn');
+            return;
+          }
+          note.classList.remove('file-warn');
           if (kind === 'jd') { state.jd = text; $('#jd-text').value = text; }
           else { state.resume = text; $('#resume-text').value = text; }
-          $('#' + kind + '-file-name').textContent = '已读取：' + file.name + '（' + text.length + ' 字）';
+          setSource(kind, file.name);
+          note.textContent = '已读取：' + file.name + '（' + text.length + ' 字）';
           refreshInputState();
         };
         reader.readAsText(file, 'UTF-8');
       });
     });
 
+    // 岗位链接：尝试抓取正文，成功后自动切回「粘贴文本」让用户核对
+    function fetchLink() {
+      var url = $('#jd-link').value.trim();
+      var status = $('#jd-link-status');
+      var btn = $('#btn-fetch-link');
+      if (!/^https?:\/\//i.test(url)) { status.textContent = '请填写以 http(s):// 开头的完整链接'; return; }
+      if (typeof fetch !== 'function') { status.textContent = '当前浏览器不支持直接抓取，请把 JD 正文复制到「粘贴文本」。'; return; }
+      btn.disabled = true; btn.textContent = '抓取中…';
+      status.textContent = '正在读取页面…';
+      fetch(url).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      }).then(function (raw) {
+        var doc = new DOMParser().parseFromString(raw, 'text/html');
+        ['script', 'style', 'noscript', 'svg', 'nav', 'footer', 'header'].forEach(function (tag) {
+          $$('' + tag, doc).forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+        });
+        var text = (doc.body ? doc.body.textContent : raw).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+        if (text.length < 40) throw new Error('页面正文过短，可能由脚本动态渲染');
+        state.jd = text.slice(0, 12000);
+        $('#jd-text').value = state.jd;
+        setSource('jd', url);
+        switchTab('jd', 'text');
+        refreshInputState();
+        status.textContent = '已抓取 ' + state.jd.length + ' 字，请在「粘贴文本」里核对删减后再解析。';
+        toast('已抓取页面正文，请核对后再解析');
+      }).catch(function (e) {
+        status.textContent = '抓取失败（' + (e.message || '跨域被拒绝') + '）。请把 JD 正文复制到「粘贴文本」，链接本身不会被解析。';
+        toast('该站点不允许跨域读取，请粘贴正文');
+      }).then(function () {
+        btn.disabled = false; btn.textContent = '抓取页面正文';
+      });
+    }
+    $('#btn-fetch-link').addEventListener('click', fetchLink);
     $('#jd-link').addEventListener('input', function () {
-      // 链接模式不自动抓取（反爬不可控），提示用户粘贴正文
-      if (this.value && this.value.length > 10) {
-        $('#jd-file-name').textContent = '';
-      }
+      $('#jd-link-status').textContent = this.value ? '填好后点「抓取页面正文」' : '抓取成功会自动填入「粘贴文本」';
     });
 
     $('#btn-analyze').addEventListener('click', analyze);
@@ -189,6 +255,8 @@
       $('#jd-text').value = state.jd;
       $('#resume-text').value = state.resume;
       $('#company-name').value = state.company;
+      setSource('jd', '内置样例 JD');
+      setSource('resume', '内置样例简历');
       refreshInputState();
       toast('已载入样例：B 端产品经理 × 张同学');
     }
@@ -201,6 +269,12 @@
 
   // ---------- 阶段 2：解析与匹配 ----------
   function analyze() {
+    // 停留在链接 tab 且未抓取成功时，不拿旧材料（尤其是样例）去解析
+    if (activeTab('jd') === 'link' && $('#jd-link').value.trim()) {
+      $('#jd-link-status').textContent = '请先点「抓取页面正文」；抓取失败时把 JD 正文复制到「粘贴文本」。';
+      toast('链接还没抓到正文，请先抓取或粘贴文本');
+      return;
+    }
     goStep(2);
     $('#parse-result').classList.add('hidden');
     $('#parse-loading').classList.remove('hidden');
@@ -219,7 +293,7 @@
         $('#parse-loading-title').textContent = '正在计算 ATS 匹配分…';
         $('#parse-loading-sub').textContent = '四个维度加权，生成可解释的评分明细';
         $('#parse-progress').style.width = '78%';
-        return callTask('score', { jd: state.jd, parse: result });
+        return callTask('score', { jd: state.jd, resume: state.resume, parse: result });
       })
       .then(function (score) {
         state.score = score;
@@ -240,9 +314,23 @@
     return (items || []).map(function (x) { return '<span class="chip ' + (cls || '') + '">' + esc(x) + '</span>'; }).join('');
   }
 
+  function renderDataSource() {
+    var engine = state.config.provider === 'mock'
+      ? '本地演示引擎（未接 API Key，启发式分析）'
+      : (P.labels[state.config.provider] || state.config.provider) + (state.config.model ? ' · ' + state.config.model : '');
+    var isSample = state.sources.resume.indexOf('样例') !== -1;
+    $('#data-source').innerHTML =
+      '<span class="ds-label">本次解析实际使用的材料</span>' +
+      '<span><strong>简历</strong>：' + esc(state.sources.resume || '粘贴文本') + '（' + state.resume.length + ' 字）</span>' +
+      '<span><strong>JD</strong>：' + esc(state.sources.jd || '粘贴文本') + '（' + state.jd.length + ' 字）</span>' +
+      '<span class="ds-engine">' + esc(engine) + '</span>' +
+      (isSample ? '<span class="ds-warn">当前是内置样例；换成你自己的简历，下面的内容会随之变化</span>' : '');
+  }
+
   function renderParseResult() {
     $('#parse-loading').classList.add('hidden');
     $('#parse-result').classList.remove('hidden');
+    renderDataSource();
     $('#experiences-list').innerHTML = chips(state.parse.experiences);
     $('#requirements-list').innerHTML = chips(state.parse.requirements);
     $('#ats-summary').innerHTML = '<strong>解析完成。</strong>' + esc(state.score.summary || '');
@@ -767,7 +855,7 @@
       goStep(3);
       renderScore();
       if (totalScore() < 60) {
-        callTask('advice', { score: state.score })
+        callTask('advice', { score: state.score, resume: state.resume })
           .then(function (a) { state.advice = a; renderAdvice(); })
           .catch(function (e) { toast(e.message); });
       }

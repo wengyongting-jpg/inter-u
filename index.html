@@ -110,15 +110,19 @@
               <textarea id="jd-text" placeholder="把岗位描述粘贴到这里，越完整效果越好……"></textarea>
             </div>
             <div class="input-pane" data-pane="jd-link">
-              <input type="url" id="jd-link" placeholder="https://… 支持招聘页面链接">
-              <p class="hint">提示：部分站点有反爬限制，若解析失败请改用粘贴文本。</p>
+              <input type="url" id="jd-link" placeholder="https://… 招聘页面链接">
+              <div class="link-actions">
+                <button class="btn btn-secondary" id="btn-fetch-link" type="button">抓取页面正文</button>
+                <span class="hint" id="jd-link-status">抓取成功会自动填入「粘贴文本」</span>
+              </div>
+              <p class="hint">多数招聘站禁止跨域读取，抓取失败时请把 JD 正文复制到「粘贴文本」。链接本身不会被当作 JD 内容解析。</p>
             </div>
             <div class="input-pane" data-pane="jd-file">
               <label class="dropzone" for="jd-file-input">
                 <input type="file" id="jd-file-input" accept=".txt,.md,.pdf,.docx,.doc">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
                 <span>点击选择 JD 文件</span>
-                <small>TXT / MD / PDF / DOCX</small>
+                <small>TXT / MD（PDF、DOCX 请复制正文粘贴）</small>
               </label>
               <p class="hint" id="jd-file-name"></p>
             </div>
@@ -142,7 +146,7 @@
                 <input type="file" id="resume-file-input" accept=".txt,.md,.pdf,.docx,.doc">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
                 <span>点击选择简历文件</span>
-                <small>TXT / MD / PDF / DOCX</small>
+                <small>TXT / MD（PDF、DOCX 请复制正文粘贴）</small>
               </label>
               <p class="hint" id="resume-file-name"></p>
             </div>
@@ -173,6 +177,7 @@
             <div class="progress-track"><div class="progress-fill" id="parse-progress"></div></div>
           </div>
           <div id="parse-result" class="hidden">
+            <div class="data-source" id="data-source"></div>
             <div class="result-grid">
               <div class="result-panel">
                 <h3>从简历提取的经历</h3>
