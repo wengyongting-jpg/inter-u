@@ -43,6 +43,7 @@ async function run() {
   await wait(50);
   check('样例载入 JD', $('#jd-text').value.length > 100);
   check('样例载入简历', $('#resume-text').value.length > 100);
+  check('样例载入公司名', $('#company-name').value.length > 0, $('#company-name').value);
   check('分析按钮可用', !$('#btn-analyze').disabled);
 
   // 2. 解析与匹配
@@ -64,6 +65,10 @@ async function run() {
   check('低分触发建议卡', !$('#advice-card').classList.contains('hidden'));
   check('建议条目生成', $('#advice-list').children.length >= 3,
     $('#advice-list').children.length + ' 条');
+  check('雷达图渲染', $('#radar-chart').querySelector('svg') !== null);
+  check('雷达图含四个维度标签', ($('#radar-chart').textContent.match(/\d+/g) || []).length >= 4);
+  check('缺失关键词高亮', $('#missing-keywords').querySelectorAll('.missing-chip').length >= 3,
+    $('#missing-keywords').querySelectorAll('.missing-chip').length + ' 个');
 
   // 4. 熟悉度科普
   $('#btn-skip-advice').click();
@@ -72,6 +77,7 @@ async function run() {
   $('[data-mode="unfamiliar"]').click();
   await wait(900);
   check('科普内容生成', $('#briefing-content').textContent.length > 100);
+  check('科普点名目标公司', $('#briefing-content').textContent.includes('云舟科技'));
   check('快速检验题生成', $('#mini-quiz').children.length > 0);
   $('.quiz-option').click();
   await wait(20);
@@ -84,6 +90,10 @@ async function run() {
   check('题目生成', $('#q-title').textContent.length > 10,
     $('#q-progress').textContent);
   check('题目类型标注', $('#q-type').textContent !== '加载中');
+  check('语音输入按钮存在', !!$('#btn-voice'));
+  const entQ = await window.InterUData.mock.call('questions', { company: '云舟科技' });
+  check('企业认知题指向目标公司',
+    entQ.questions.some((q) => q.type === '企业认知题' && q.title.includes('云舟科技')));
 
   // 作答
   $('#answer-text').value = '当时我在项目中负责课程预约模块，背景是用户预约流程流失严重。我的任务是梳理需求，于是我访谈了12位用户并用Axure输出原型，最终转化率提升15%。';
@@ -100,6 +110,15 @@ async function run() {
   check('优点与改进渲染', $('#feedback-body').textContent.includes('做得好的地方') &&
     $('#feedback-body').textContent.includes('可以改进的地方'));
   check('追问生成', $('#feedback-body').textContent.includes('追问练习'));
+
+  // 6a2. AI 建议回答
+  await wait(700);
+  check('AI 建议卡可见', !$('#suggest-card').classList.contains('hidden'));
+  check('参考回答渲染', $('#suggest-body').textContent.includes('背景') &&
+    $('#suggest-body').textContent.includes('行动'));
+  check('占位高亮渲染', $('#suggest-body').querySelectorAll('mark').length >= 1,
+    $('#suggest-body').querySelectorAll('mark').length + ' 处');
+  check('薄弱点渲染', $('#suggest-body').textContent.includes('建议改成'));
 
   // 6b. 经历一致性校验
   await wait(700);

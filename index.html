@@ -97,6 +97,10 @@
               <div class="card-icon icon-blue"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg></div>
               <div><h2>岗位 JD</h2><p>粘贴文本、链接，或上传文件</p></div>
             </div>
+            <div class="company-field">
+              <label for="company-name">目标公司名称 <span>（必填，用于企业认知题与科普，避免把过往公司当成目标公司）</span></label>
+              <input type="text" id="company-name" placeholder="例如：云舟科技（企业服务 SaaS 公司）">
+            </div>
             <div class="input-tabs" data-group="jd">
               <button class="input-tab active" data-tab="text" type="button">粘贴文本</button>
               <button class="input-tab" data-tab="link" type="button">岗位链接</button>
@@ -201,6 +205,22 @@
             <div id="score-breakdown"></div>
           </div>
         </div>
+        <div class="gap-layout">
+          <div class="card radar-card">
+            <div class="card-head">
+              <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 7 7 10v5l5 3 5-3v-5l-5-3z"/></svg></div>
+              <div><h2>能力雷达图</h2><p>四维得分越低，越靠图形中心</p></div>
+            </div>
+            <div id="radar-chart"></div>
+          </div>
+          <div class="card missing-card">
+            <div class="card-head">
+              <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
+              <div><h2>缺失的关键词</h2><p>这些是 JD 明确要求、简历中没有体现的</p></div>
+            </div>
+            <div id="missing-keywords"></div>
+          </div>
+        </div>
         <div class="card advice-card hidden" id="advice-card">
           <div class="advice-head">
             <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
@@ -270,8 +290,14 @@
             <div class="q-timer" id="q-timer"></div>
           </div>
           <div class="card answer-card">
-            <label for="answer-text">你的回答</label>
-            <textarea id="answer-text" placeholder="像真实面试一样作答。建议用 STAR 结构：情境、任务、行动、结果……"></textarea>
+            <div class="answer-label-row">
+              <label for="answer-text">你的回答</label>
+              <button class="btn btn-ghost voice-btn" id="btn-voice" type="button" title="语音输入">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                <span id="voice-label">语音输入</span>
+              </button>
+            </div>
+            <textarea id="answer-text" placeholder="像真实面试一样作答。建议用 STAR 结构：情境、任务、行动、结果……也可以点右上角用语音回答。"></textarea>
             <div class="answer-foot">
               <span class="counter" id="answer-counter">0 字</span>
               <div class="answer-actions">
@@ -296,6 +322,13 @@
               <div class="score-badge" id="feedback-score">--</div>
             </div>
             <div id="feedback-body"></div>
+          </div>
+          <div class="card suggest-card" id="suggest-card">
+            <div class="card-head">
+              <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg></div>
+              <div><h2>AI 建议这样回答</h2><p>照着参考回答重新组织语言，《》里换成你的真实经历</p></div>
+            </div>
+            <div id="suggest-body"></div>
           </div>
           <div class="card compare-card" id="compare-card">
             <div class="card-head">
