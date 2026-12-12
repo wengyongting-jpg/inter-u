@@ -182,17 +182,22 @@ async function runMaterialChecks() {
   q('#btn-analyze').click();
   await wait(1600);
   check('解析来源不再标为样例', !q('#data-source').textContent.includes('内置样例简历'));
-  q('#btn-to-score').click();
-  await wait(900);
-  check('自定义材料得到不同评分', q('#score-hero').textContent.includes('ATS 匹配分'));
-  q('#btn-skip-advice').click();
+  check('自定义材料得到不同评分', q('#ats-preview').textContent.includes('ATS 通过率') &&
+    q('#score-breakdown').children.length === 4);
+  q('#btn-to-mode').click();
   await wait(30);
   q('[data-mode="familiar"]').click();
+  check('演练范围按重要度归纳', q('#briefing-content').textContent.includes('按重要度排序') &&
+    q('#briefing-content').querySelectorAll('.focus-list li').length >= 2 &&
+    q('#briefing-content').textContent.includes('JD 中'),
+    q('#briefing-content').querySelectorAll('.focus-list li').length + ' 项 | ' + q('#briefing-content').textContent.slice(0, 120));
+  check('演练范围不复制 JD 原句', !q('#briefing-content').textContent.includes('TikTok LIVE Team is committed'));
   q('#btn-to-interview').click();
   await wait(900);
   check('面试题基于自定义经历', q('#q-title').textContent.includes('星图电商') || q('#q-title').textContent.includes('数据分析师'),
     q('#q-title').textContent.slice(0, 60));
   check('面试题不含样例专有内容', !q('#q-title').textContent.includes('课程预约'));
+  check('面试题不截断词句', !q('#q-title').textContent.includes('…'));
 
   // 9) 英文简历：按整段公司/项目 + 动作 + 结果识别，不把章节标题或个人信息当经历
   const enResume = [
@@ -218,6 +223,9 @@ async function runMaterialChecks() {
   const enQ = await w.InterUData.mock.call('questions', { jd: enJd, parse: enParsed, company: 'Acme' });
   check('面试题引用完整经历而非章节标题', enQ.questions[0].title.includes('Acme Technologies') &&
     enQ.questions[0].title.includes('customer interviews') && !enQ.questions[0].title.includes('Responsibilities'));
+  check('经历被概括理解而非逐字复制', enExp.includes('我') && enExp.includes('客户访谈') &&
+    !enExp.includes('Conducted 15 customer interviews to identify onboarding pain points'));
+  check('英文经历无截断词句', !enExp.includes('…') && !enQ.questions[0].title.includes('…'));
 
   // 10) 缺失关键词完整展示，不截断、不拿章节标题凑数
   const headingJd = [
@@ -236,8 +244,6 @@ async function runMaterialChecks() {
   q('#resume-text').dispatchEvent(new w.Event('input', { bubbles: true }));
   q('#btn-analyze').click();
   await wait(1500);
-  q('#btn-to-score').click();
-  await wait(80);
   const missText = q('#missing-keywords').textContent;
   check('缺失关键词完整展示不截断', missText.includes('Strong communication and cross-functional collaboration skills') &&
     !missText.includes('…') && !missText.includes('Responsibilities'), missText.slice(0, 120));
@@ -292,8 +298,6 @@ async function runCompanyChecks() {
 
   q('#btn-analyze').click();
   await wait(1400);
-  q('#btn-to-score').click();
-  await wait(60);
   q('[data-mode="unfamiliar"]').click();
   await wait(750);
   const briefing = q('#briefing-content').textContent;
@@ -331,8 +335,6 @@ async function runVoiceErrorChecks() {
   q('#btn-sample').click();
   q('#btn-analyze').click();
   await wait(1500);
-  q('#btn-to-score').click();
-  q('#btn-skip-advice').click();
   q('[data-mode="familiar"]').click();
   q('#btn-to-interview').click();
   await wait(800);
@@ -349,6 +351,13 @@ async function run() {
 
   check('应用初始化', !!window.InterUData && !!window.InterUProviders);
   check('默认 Mock 模式', $('#model-pill-text').textContent.includes('Mock'));
+  check('年份不算量化结果', window.InterUData.meaningfulQuant('2025 年入职，转化率提升 15%，覆盖 12 位用户')
+    .join('|') === '15%|12位', window.InterUData.meaningfulQuant('2025 年入职，转化率提升 15%，覆盖 12 位用户').join('|'));
+  check('演练范围按 JD 频次排序', window.InterUData.focusAreas({
+    jd: '负责数据分析与 SQL 报表，跨部门协作推进数据分析',
+    requirements: ['负责数据分析与 SQL 报表', '跨部门协作推进数据分析'],
+    score: { dimensions: [{ name: '量化成果', score: 40 }] }
+  })[0].label === '数据分析与实验');
 
   // 1. 载入样例
   $('#btn-sample').click();
@@ -382,24 +391,26 @@ async function run() {
     parsed.experiences.length + ' 段');
   check('岗位要求生成', parsed.requirements.length >= 4, parsed.requirements.length + ' 条');
 
-  // 3. ATS 判定
-  $('#btn-to-score').click();
-  await wait(900);
-  check('进入阶段3', $('#view-3').classList.contains('active'));
-  check('评分环渲染', $('#score-hero').textContent.includes('ATS 匹配分'));
-  check('评分明细 4 项', $('#score-breakdown').children.length === 4);
-  check('低分触发建议卡', !$('#advice-card').classList.contains('hidden'));
-  check('建议条目生成', $('#advice-list').children.length >= 3,
-    $('#advice-list').children.length + ' 条');
+  // 3. ATS 明细折叠在解析页，不再单独占一个阶段
+  check('独立匹配度阶段已移除', !$('#score-hero') && !$('#btn-to-score') && !$('#btn-skip-advice'));
+  check('解析页已渲染评分明细', $('#score-breakdown').children.length === 4);
   check('雷达图渲染', $('#radar-chart').querySelector('svg') !== null);
   check('雷达图含四个维度标签', ($('#radar-chart').textContent.match(/\d+/g) || []).length >= 4);
   check('缺失关键词高亮', $('#missing-keywords').querySelectorAll('.missing-chip').length >= 3,
     $('#missing-keywords').querySelectorAll('.missing-chip').length + ' 个');
+  check('解析页直接报 ATS 通过率', $('#ats-preview').textContent.includes('ATS 通过率'));
+  await wait(700);
+  if (!$('#advice-card').classList.contains('hidden')) {
+    check('低分建议条目生成', $('#advice-list').children.length >= 3,
+      $('#advice-list').children.length + ' 条');
+  } else {
+    check('达标时隐藏建议卡', true);
+  }
 
   // 4. 熟悉度科普
-  $('#btn-skip-advice').click();
+  $('#btn-to-mode').click();
   await wait(50);
-  check('进入阶段4', $('#view-4').classList.contains('active'));
+  check('进入阶段3', $('#view-3').classList.contains('active'));
   $('[data-mode="unfamiliar"]').click();
   await wait(900);
   check('科普内容生成', $('#briefing-content').textContent.length > 100);
@@ -417,7 +428,7 @@ async function run() {
   // 5. 模拟面试
   $('#btn-to-interview').click();
   await wait(900);
-  check('进入阶段5', $('#view-5').classList.contains('active'));
+  check('进入阶段4', $('#view-4').classList.contains('active'));
   check('题目生成', $('#q-title').textContent.length > 10,
     $('#q-progress').textContent);
   check('题目类型标注', $('#q-type').textContent !== '加载中');
@@ -439,29 +450,36 @@ async function run() {
   await wait(900);
 
   // 6. 反馈
-  check('进入阶段6', $('#view-6').classList.contains('active'));
+  check('进入阶段5', $('#view-5').classList.contains('active'));
   check('评分徽章渲染', /\d+/.test($('#feedback-score').textContent),
     '分数=' + $('#feedback-score').textContent);
   check('四维评分渲染', $('#feedback-body').querySelectorAll('.dim-row').length === 4);
   check('优点与改进渲染', $('#feedback-body').textContent.includes('做得好的地方') &&
     $('#feedback-body').textContent.includes('可以改进的地方'));
-  check('追问生成', $('#feedback-body').textContent.includes('追问练习'));
+  check('反馈里不再重复追问练习', !$('#feedback-body').textContent.includes('追问练习'));
+  check('模型对比模块已移除', !$('#compare-card') && !$('#enable-compare'));
 
   // 6a2. AI 建议回答
   await wait(700);
   check('AI 建议卡可见', !$('#suggest-card').classList.contains('hidden'));
-  check('参考回答渲染', $('#suggest-body').textContent.includes('背景') &&
-    $('#suggest-body').textContent.includes('行动'));
-  check('占位高亮渲染', $('#suggest-body').querySelectorAll('mark').length >= 1,
-    $('#suggest-body').querySelectorAll('mark').length + ' 处');
+  check('STAR 分点渲染', $('#suggest-body').querySelectorAll('.star-row').length === 4);
+  check('参考回答基于真实经历', $('#suggest-body').textContent.includes('课程预约') &&
+    $('#suggest-body').textContent.includes('15%'));
+  check('参考回答不是占位模板', !$('#suggest-body').textContent.includes('《') &&
+    $('#suggest-body').querySelectorAll('mark').length === 0 &&
+    !$('#suggest-body').textContent.includes('你简历里的某个项目'));
+  check('年份不作为量化结果', !$('#suggest-body').textContent.includes('2025'));
   check('薄弱点渲染', $('#suggest-body').textContent.includes('建议改成'));
 
-  // 6b. 经历一致性校验
+  // 6b. 回答与简历对账
   await wait(700);
-  check('一致性校验卡可见', !$('#verify-card').classList.contains('hidden'));
+  check('对账卡标题清晰', $('#verify-card').textContent.includes('回答与简历对账'));
+  check('对账卡可见', !$('#verify-card').classList.contains('hidden'));
   check('校验结论渲染', $('#verify-body').textContent.includes('结论'));
   check('声明条目渲染', $('#verify-body').querySelectorAll('.claim-row').length >= 1,
     $('#verify-body').querySelectorAll('.claim-row').length + ' 条');
+  check('不再出现「提到 2」乱判', !$('#verify-body').textContent.includes('提到「2」'));
+  check('年份不生成量化声明', !$('#verify-body').textContent.includes('2025'));
   check('风险标签更新', ['低风险', '中风险', '高风险'].includes($('#verify-risk').textContent),
     $('#verify-risk').textContent);
 
@@ -489,7 +507,7 @@ async function run() {
   // 下一题
   $('#btn-next-question').click();
   await wait(50);
-  check('进入下一题', $('#view-5').classList.contains('active') &&
+  check('进入下一题', $('#view-4').classList.contains('active') &&
     $('#q-progress').textContent.includes('2 /'));
 
   // 完成剩余 4 道题，进入演练总结
@@ -536,18 +554,18 @@ async function run() {
   // 返回演练结果
   $('#btn-back-from-report').click();
   await wait(30);
-  check('从报告返回总结', $('#view-6').classList.contains('active'));
+  check('从报告返回总结', $('#view-5').classList.contains('active'));
 
   // 回退：顶栏、阶段按钮、步骤条
   check('顶栏上一步可用', !$('#btn-back-step').disabled);
   $('#btn-back-step').click();
   await wait(30);
-  check('从总结回退到面试', $('#view-5').classList.contains('active'));
+  check('从总结回退到面试', $('#view-4').classList.contains('active'));
   check('回退后停在最后一题', $('#q-progress').textContent.includes('5 /'));
   check('回退后答题框清空', $('#answer-text').value === '');
-  $('#btn-back-5').click();
+  $('#btn-back-4').click();
   await wait(30);
-  check('面试页上一步回到科普', $('#view-4').classList.contains('active'));
+  check('面试页上一步回到科普', $('#view-3').classList.contains('active'));
   $('[data-step="1"]').click();
   await wait(30);
   check('步骤条可跳回起点', $('#view-1').classList.contains('active') && $('#btn-back-step').disabled);

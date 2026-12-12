@@ -48,10 +48,9 @@
       <ol class="step-list" id="step-list">
         <li class="step-item active" data-step="1"><span class="step-num">1</span><span class="step-name">输入材料</span></li>
         <li class="step-item" data-step="2"><span class="step-num">2</span><span class="step-name">解析与匹配</span></li>
-        <li class="step-item" data-step="3"><span class="step-num">3</span><span class="step-name">匹配度判定</span></li>
-        <li class="step-item" data-step="4"><span class="step-num">4</span><span class="step-name">熟悉度与科普</span></li>
-        <li class="step-item" data-step="5"><span class="step-num">5</span><span class="step-name">模拟面试</span></li>
-        <li class="step-item" data-step="6"><span class="step-num">6</span><span class="step-name">反馈与迭代</span></li>
+        <li class="step-item" data-step="3"><span class="step-num">3</span><span class="step-name">熟悉度与科普</span></li>
+        <li class="step-item" data-step="4"><span class="step-num">4</span><span class="step-name">模拟面试</span></li>
+        <li class="step-item" data-step="5"><span class="step-num">5</span><span class="step-name">反馈与迭代</span></li>
       </ol>
       <div class="sidebar-foot">
         <div class="privacy-note">
@@ -67,7 +66,7 @@
       <section class="view active" id="view-1">
         <div class="view-head">
           <div><h1>输入材料</h1><p>粘贴岗位 JD 和你的简历，或直接载入样例体验完整流程。</p></div>
-          <span class="tag tag-blue">阶段 1 / 6</span>
+          <span class="tag tag-blue">阶段 1 / 5</span>
         </div>
 
         <section class="hero" id="hero">
@@ -170,7 +169,7 @@
       <section class="view" id="view-2">
         <div class="view-head">
           <div><h1>解析与匹配</h1><p>AI 正在提取你的过往经历，并与岗位要求逐项比对。</p></div>
-          <span class="tag tag-blue">阶段 2 / 6</span>
+          <span class="tag tag-blue">阶段 2 / 5</span>
         </div>
         <div class="card" id="parse-card">
           <div class="loading-block" id="parse-loading">
@@ -198,13 +197,46 @@
                 <button class="btn btn-primary" id="btn-inline-save" type="button">保存并重新解析</button>
                 <button class="btn btn-ghost" id="btn-inline-cancel" type="button">取消</button>
               </div>
-              <p class="hint">请求从你的浏览器直连模型厂商，不经过 Inter U 的服务器。也可到右上角「设置」配置模型对比。</p>
+              <p class="hint">请求从你的浏览器直连模型厂商，不经过 Inter U 的服务器。也可到右上角「设置」更换模型。</p>
             </div>
             <div class="ats-preview" id="ats-preview"></div>
             <div class="ats-summary" id="ats-summary"></div>
+            <details class="ats-details" id="ats-details">
+              <summary>展开四维明细、能力雷达图与缺失关键词</summary>
+              <div class="card score-detail">
+                <h3>评分明细</h3>
+                <div id="score-breakdown"></div>
+              </div>
+              <div class="gap-layout">
+                <div class="card radar-card">
+                  <div class="card-head">
+                    <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 7 7 10v5l5 3 5-3v-5l-5-3z"/></svg></div>
+                    <div><h2>能力雷达图</h2><p>四维得分越低，越靠图形中心</p></div>
+                  </div>
+                  <div id="radar-chart"></div>
+                </div>
+                <div class="card missing-card">
+                  <div class="card-head">
+                    <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
+                    <div><h2>缺失的关键词</h2><p>这些是 JD 明确要求、简历中没有体现的</p></div>
+                  </div>
+                  <div id="missing-keywords"></div>
+                </div>
+              </div>
+              <div class="card advice-card hidden" id="advice-card">
+                <div class="advice-head">
+                  <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
+                  <div><h3>简历优化建议</h3><p>以下问题会拉低 ATS 通过率，建议修改后再进入面试</p></div>
+                </div>
+                <div id="advice-list"></div>
+                <div class="action-bar">
+                  <button class="btn btn-secondary" id="btn-copy-advice" type="button">复制建议</button>
+                </div>
+              </div>
+            </details>
             <div class="action-bar">
               <button class="btn btn-ghost" id="btn-back-2" type="button">返回修改材料</button>
-              <button class="btn btn-primary" id="btn-to-score" type="button">查看四维评分明细 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button class="btn btn-primary" id="btn-to-mode" type="button">进入面试准备 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </div>
           </div>
         </div>
@@ -213,54 +245,8 @@
       <!-- 阶段 3 -->
       <section class="view" id="view-3">
         <div class="view-head">
-          <div><h1>匹配度判定</h1><p>匹配分由四个可解释维度加权得出，低于 60% 建议先优化简历。</p></div>
-          <span class="tag tag-blue">阶段 3 / 6</span>
-        </div>
-        <div class="score-layout">
-          <div class="card score-hero" id="score-hero"></div>
-          <div class="card score-detail">
-            <h3>评分明细</h3>
-            <div id="score-breakdown"></div>
-          </div>
-        </div>
-        <div class="gap-layout">
-          <div class="card radar-card">
-            <div class="card-head">
-              <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 7 7 10v5l5 3 5-3v-5l-5-3z"/></svg></div>
-              <div><h2>能力雷达图</h2><p>四维得分越低，越靠图形中心</p></div>
-            </div>
-            <div id="radar-chart"></div>
-          </div>
-          <div class="card missing-card">
-            <div class="card-head">
-              <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
-              <div><h2>缺失的关键词</h2><p>这些是 JD 明确要求、简历中没有体现的</p></div>
-            </div>
-            <div id="missing-keywords"></div>
-          </div>
-        </div>
-        <div class="card advice-card hidden" id="advice-card">
-          <div class="advice-head">
-            <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
-            <div><h3>简历优化建议</h3><p>以下问题会拉低 ATS 通过率，建议修改后再进入面试</p></div>
-          </div>
-          <div id="advice-list"></div>
-          <div class="action-bar">
-            <button class="btn btn-ghost" id="btn-back-3" type="button">返回修改简历</button>
-            <button class="btn btn-secondary" id="btn-copy-advice" type="button">复制建议</button>
-            <button class="btn btn-primary" id="btn-skip-advice" type="button">仍要继续面试</button>
-          </div>
-        </div>
-        <div class="action-bar" id="score-actions">
-          <button class="btn btn-primary" id="btn-to-mode" type="button">进入面试准备 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
-        </div>
-      </section>
-
-      <!-- 阶段 4 -->
-      <section class="view" id="view-4">
-        <div class="view-head">
           <div><h1>熟悉度与科普</h1><p>先确认你对岗位和公司的了解程度，再决定是直接开练还是先补基础。</p></div>
-          <span class="tag tag-blue">阶段 4 / 6</span>
+          <span class="tag tag-blue">阶段 3 / 5</span>
         </div>
         <div class="card hidden" id="company-insight-card">
           <div class="card-head">
@@ -292,17 +278,17 @@
           <div id="briefing-content" class="prose"></div>
           <div class="mini-quiz hidden" id="mini-probe"></div>
           <div class="action-bar">
-            <button class="btn btn-ghost" id="btn-back-4" type="button">重新选择</button>
+            <button class="btn btn-ghost" id="btn-back-3" type="button">重新选择</button>
             <button class="btn btn-primary" id="btn-to-interview" type="button">开始模拟面试 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
           </div>
         </div>
       </section>
 
-      <!-- 阶段 5 -->
-      <section class="view" id="view-5">
+      <!-- 阶段 4 -->
+      <section class="view" id="view-4">
         <div class="view-head">
           <div><h1>模拟面试</h1><p>问题按你的履历与 JD 实时生成，逐题作答，答完即评。</p></div>
-          <span class="tag tag-blue">阶段 5 / 6</span>
+          <span class="tag tag-blue">阶段 4 / 5</span>
         </div>
         <div class="interview-layout">
           <div class="card question-card">
@@ -326,7 +312,7 @@
             <div class="answer-foot">
               <span class="counter" id="answer-counter">0 字</span>
               <div class="answer-actions">
-                <button class="btn btn-ghost" id="btn-back-5" type="button">上一步</button>
+                <button class="btn btn-ghost" id="btn-back-4" type="button">上一步</button>
                 <button class="btn btn-ghost" id="btn-skip-question" type="button">跳过此题</button>
                 <button class="btn btn-primary" id="btn-submit-answer" type="button" disabled>提交回答</button>
               </div>
@@ -335,11 +321,11 @@
         </div>
       </section>
 
-      <!-- 阶段 6 -->
-      <section class="view" id="view-6">
+      <!-- 阶段 5 -->
+      <section class="view" id="view-5">
         <div class="view-head">
           <div><h1>反馈与迭代</h1><p>逐维度点评你的回答，并给出可执行的改进方向。</p></div>
-          <span class="tag tag-blue">阶段 6 / 6</span>
+          <span class="tag tag-blue">阶段 5 / 5</span>
         </div>
         <div class="feedback-layout">
           <div class="card feedback-card">
@@ -352,22 +338,15 @@
           <div class="card suggest-card" id="suggest-card">
             <div class="card-head">
               <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg></div>
-              <div><h2>AI 建议这样回答</h2><p>照着参考回答重新组织语言，《》里换成你的真实经历</p></div>
+              <div><h2>AI 建议这样回答</h2><p>按背景 / 任务 / 行动 / 结果分点拆解，并给出一版可直接讲的完整回答</p></div>
             </div>
             <div id="suggest-body"></div>
-          </div>
-          <div class="card compare-card" id="compare-card">
-            <div class="card-head">
-              <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M4 17h16"/><path d="m7 4-3 3 3 3m10 4 3 3-3 3"/></svg></div>
-              <div><h2>模型对比</h2><p>同一回答，看看另一个模型怎么评</p></div>
-            </div>
-            <div id="compare-body"></div>
           </div>
         </div>
         <div class="card verify-card" id="verify-card">
           <div class="card-head">
             <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <div><h2>经历一致性校验</h2><p>逐条核对回答中的事实声明是否得到简历支撑</p></div>
+            <div><h2>回答与简历对账</h2><p>只核对可验证的事实：数字、时间、公司与角色，不评价表达</p></div>
             <span class="tag tag-green" id="verify-risk">检测中</span>
           </div>
           <div id="verify-body"></div>
@@ -383,7 +362,7 @@
         </div>
 
         <div class="action-bar">
-          <button class="btn btn-ghost" id="btn-back-6" type="button">上一步：重新作答</button>
+          <button class="btn btn-ghost" id="btn-back-5" type="button">上一步：重新作答</button>
           <button class="btn btn-ghost" id="btn-restart" type="button">重新开始</button>
           <button class="btn btn-secondary" id="btn-try-again" type="button">按建议再答一次</button>
           <button class="btn btn-secondary hidden" id="btn-generate-report" type="button">生成完整报告</button>
@@ -435,21 +414,7 @@
             <input type="text" id="model-name" placeholder="如 deepseek-chat / gpt-4o-mini">
           </div>
         </div>
-        <p class="hint">Key 仅保存在本机浏览器 localStorage，请求直连模型厂商，不经过任何中间服务器。</p>
-      </div>
-      <div class="setting-block">
-        <label class="check-line"><input type="checkbox" id="enable-compare"><span>启用模型对比（反馈阶段并排显示第二个模型的评分）</span></label>
-        <div id="compare-settings" class="hidden">
-          <div class="provider-grid compact" id="compare-provider-grid">
-            <button class="provider-option active" data-provider="openai" type="button"><strong>OpenAI</strong></button>
-            <button class="provider-option" data-provider="anthropic" type="button"><strong>Claude</strong></button>
-            <button class="provider-option" data-provider="deepseek" type="button"><strong>DeepSeek</strong></button>
-          </div>
-          <div class="field-row">
-            <div class="field"><label for="compare-key">对比模型 API Key</label><input type="password" id="compare-key" placeholder="sk-…" autocomplete="off"></div>
-            <div class="field"><label for="compare-model">模型名称</label><input type="text" id="compare-model" placeholder="如 claude-3-5-haiku-latest"></div>
-          </div>
-        </div>
+        <p class="hint">Key 仅保存在本机浏览器 localStorage，请求直连模型厂商，不经过任何中间服务器。分析页也可以直接点引擎标签就地配置。</p>
       </div>
     </div>
     <div class="modal-foot">

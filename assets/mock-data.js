@@ -12,9 +12,10 @@
     parse: function (ctx) {
       return [
         '请解析岗位 JD 与候选人简历，输出 JSON 对象，格式为：',
-        '{"experiences":["经历1（只来自简历，完整包含公司/项目名称 + 具体动作 + 结果）",...],"requirements":["岗位核心要求1（只来自 JD）",...]}',
-        'experiences 只从简历提取 3-6 条真实的工作/项目经历，每条必须是一整段「在某公司/项目里，做了哪几件事，结果如何」，保留原文里的动作与结果，不能只写孤立关键词或章节标题；',
-        '严禁把姓名、手机号、邮箱、微信、住址、教育背景、技能清单、证书、章节标题（如 Responsibilities / 教育背景）或 JD 内容当作经历；requirements 只从 JD 提取 4-8 条核心要求，不要从简历提取。',
+        '{"experiences":["经历1（概括：公司/项目名称 + 我做了哪几件事 + 结果）",...],"requirements":["岗位核心要求1（只来自 JD 的完整短语）",...]}',
+        'experiences 只从简历提取并概括 3-6 条真实工作/项目经历：先理解原文，再用一段完整中文写清公司/项目、2-3 个具体动作和真实结果；',
+        '保留原文里的数字、专有名词与结果口径，但不要整段复制粘贴长句，更不能用省略号截断词句；不能只写孤立关键词或章节标题；年份是时间信息，不是量化成果。',
+        '严禁把姓名、手机号、邮箱、微信、住址、教育背景、技能清单、证书、章节标题（如 Responsibilities / 教育背景）或 JD 内容当作经历；requirements 只从 JD 提取 4-8 条核心要求的完整短语，不要截断。',
         '严格区分「目标公司」（候选人即将面试的公司）和「候选人过往公司」（简历里实习过的公司），两者不可混为一谈。',
         '只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供'),
@@ -29,7 +30,7 @@
         '"missingKeywords":["缺失关键词"],"summary":"一句话总评"}',
         'dimensions 固定四项且顺序为：硬技能关键词覆盖率、语义相似度、经历相关性、量化成果。',
         '分数为 0-100 的整数，必须客观，不要一律给高分。',
-        'missingKeywords 必须是 JD 原文里的完整关键词或完整短语，不得截断、不得省略号、不得放章节标题；summary 一句话说清通过与否和缺口方向，不要罗列被截断的词。只输出 JSON。',
+        'missingKeywords 必须是 JD 原文里的完整关键词或完整短语，不得截断、不得省略号、不得放章节标题；不要把年份当成可量化结果；summary 一句话说清通过与否和缺口方向，不要罗列被截断的词。只输出 JSON。',
         '\n【岗位 JD】\n' + ctx.jd,
         '\n【原始简历】\n' + ctx.resume,
         '\n【解析结果】\n' + JSON.stringify(ctx.parse)
@@ -66,8 +67,8 @@
         '根据 JD、候选人经历和面试模式生成 5 道模拟面试问题，输出 JSON 对象，格式为：',
         '{"questions":[{"type":"JD定制题|宝洁八大问|企业认知题","title":"问题内容","hint":"回答提示"}]}',
         '5 道题中至少包含 2 道紧扣候选人过往经历的 JD 定制题、1 道宝洁八大问（按 JD 场景改写）、1 道企业认知题。',
-        'JD 定制题必须引用【候选人经历】里的完整经历：点名公司/项目、列出这段经历里具体做了哪几件事和最终结果，再要求候选人按背景—任务—行动—结果讲清楚个人贡献；',
-        '禁止只引用章节标题（如 Responsibilities）或孤立关键词来出题，禁止用「你的简历里写到某关键词」这种问法，否则候选人无从作答。',
+        'JD 定制题必须引用【候选人经历】里已经概括好的整段经历：直接说清公司/项目、做了哪几件事和结果，再要求候选人按背景—任务—行动—结果讲清楚个人贡献；',
+        '禁止逐字复制简历长句、禁止用省略号截断、禁止只引用章节标题（如 Responsibilities）或孤立关键词出题，否则候选人无从作答。',
         '企业认知题必须点名【目标公司名称】，问候选人「为什么选择这家公司、对这家公司业务的理解」；不要把候选人过往实习的公司当成目标公司。',
         '问题要具体、有追问空间，不要泛泛而谈。只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供，企业认知题用「目标公司」指代，不要编造具体名字'),
@@ -93,11 +94,13 @@
     },
     suggest: function (ctx) {
       return [
-        '你是面试教练。基于候选人的原始回答、评分反馈与简历素材，写一段「参考回答示范」，让用户能照着重新组织语言。输出 JSON 对象，格式为：',
-        '{"reference":"参考回答全文，用《》包裹需要用户替换成自己真实细节的片段",',
+        '你是面试教练。基于候选人的原始回答、评分反馈与简历素材，先理解候选人经历，再写一份可直接照着讲的参考回答。输出 JSON 对象，格式为：',
+        '{"star":[{"label":"背景","text":"..."},{"label":"任务","text":"..."},{"label":"行动","text":"..."},{"label":"结果","text":"..."}],',
+        '"reference":"一版完整、连贯的中文示范回答，200 字左右，按背景—任务—行动—结果展开，能直接开口讲",',
         '"weakSpots":[{"original":"原回答中的薄弱表述","problem":"为什么不好","rewrite":"建议怎么改"}],',
-        '"note":"一句话提示用户如何使用这份示范"}',
-        '要求：reference 必须紧扣原题，采用 STAR 结构，用《》明确标出需要用户填自己真实经历的地方，禁止编造用户没做过的具体数字或公司。',
+        '"note":"一句话提示如何按自己的真实情况使用"}',
+        '要求：star 四项必须分点列清楚，每项都是基于简历真实经历的具体内容；reference 必须把四项串成完整回答，不是填空模板。',
+        '禁止使用《》占位符、禁止写「你简历里的某个项目」这类空话、禁止编造用户没做过的公司或数字；年份是时间，不是量化结果。',
         'weakSpots 提取 2-4 处原回答里表达薄弱、含糊或缺证据的句子，逐条给出可替换的说法。只输出 JSON。',
         '\n【面试问题】\n' + ctx.question,
         '\n【候选人原回答】\n' + ctx.answer,
@@ -111,7 +114,7 @@
         '{"risk":"low|medium|high","claims":[{"text":"回答中的具体事实声明","status":"supported|exaggerated|fabricated|unverifiable",',
         '"evidence":"简历中的对应依据，没有则写未找到","detail":"判断说明"}],',
         '"summary":"一句话总评"}',
-        '只检查可核实的事实（数字、时间、公司、项目、角色、成果），不评价表达或结构。',
+        '只检查可核实的事实（带指标含义的数字、时间、公司、项目、角色、成果），不评价表达或结构；孤立的年份（如 2025）和无单位的小数字不算量化结果，不要拿来生成声明。',
         'status 含义：supported=简历明确支撑；exaggerated=有依据但被夸大；fabricated=与简历矛盾；unverifiable=简历未提及，无法验证。',
         '最多列 6 条最关键声明。risk 取所有声明中最严重的一档：任一 fabricated 为 high，exaggerated/unverifiable 为 medium，否则 low。只输出 JSON。',
         '\n【原始简历】\n' + ctx.resume,
@@ -218,6 +221,33 @@
     var t = String(s || '').replace(/\s+/g, ' ').trim();
     return t.length > n ? t.slice(0, n) + '…' : t;
   }
+  // 展示用：按完整分句取前几句，绝不在词中间截断
+  function clauseText(s, maxClauses) {
+    var t = String(s || '').replace(/\s+/g, ' ').trim();
+    var parts = t.split(/(?<=[。！？!?；;])\s*|\s*-\s+/).filter(function (p) { return p.trim(); });
+    if (!parts.length) parts = [t];
+    return parts.slice(0, maxClauses || 2).join(' ').trim();
+  }
+  // 只把「有指标含义」的数字算作量化结果；年份、日期、孤立小数字不算
+  var YEAR_ONLY = /^(19|20)\d{2}$/;
+  function meaningfulQuant(text) {
+    var t = String(text || '');
+    var out = [], re = /(\d+(?:\.\d+)?)\s*(%|个百分点|人|位|次|倍|万|千|个|天|小时|分钟|条|份|元|users?|customers?)/gi;
+    var m;
+    while ((m = re.exec(t)) !== null) {
+      if (YEAR_ONLY.test(m[1])) continue;
+      out.push(m[1] + (m[2] || ''));
+    }
+    // 明确的结果句（提升 X / 降低 X / 增长 X）即使没带单位也算
+    re = /(?:提升|提高|降低|减少|增长|缩短|增加|提升了|grew|increased|reduced|improved)\s*(\d+(?:\.\d+)?)(?!\d|\s*%|[年月日])/gi;
+    while ((m = re.exec(t)) !== null) {
+      if (YEAR_ONLY.test(m[1])) continue;
+      var token = m[1];
+      var already = out.some(function (x) { return x === token || x.indexOf(token + '%') === 0; });
+      if (!already) out.push(token);
+    }
+    return uniq(out);
+  }
   // 关键词只认「JD 里实际出现的词」
   function jdKeywords(jd) {
     var flat = norm(jd);
@@ -243,6 +273,68 @@
   var EXP_DATE = /(\d{4}[.\-\/年]\d{1,2}|\b(19|20)\d{2}\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}|\b(?:19|20)\d{2}\s*(?:[-–—]|to)\s*(?:present|now|(?:19|20)\d{2}))/i;
   var EXP_RESULT = /(提升|降低|增长|完成|上线|交付|增加|减少|节约|\d+\s*%|\b(increased|reduced|improved|grew|saved|launched|delivered)\b)/i;
 
+  // 英文经历转成可理解的中文概括；未覆盖的专有名词保留原文，不硬编造
+  var EN_PHRASES = [
+    [/\bcustomer interviews\b/gi, '客户访谈（customer interviews）'],
+    [/\bonboarding pain points\b/gi, '新用户引导痛点'],
+    [/\bfunnel data\b/gi, '漏斗数据'],
+    [/\bactivation rate\b/gi, '激活率（activation rate）'],
+    [/\baccounting standards\b/gi, '会计准则（accounting standards）'],
+    [/\binternal-control requirements\b/gi, '内控要求（internal-control requirements）'],
+    [/\bstakeholders\b/gi, '相关方（stakeholders）'],
+    [/\btracking log\b/gi, '跟踪台账'],
+    [/\bexception distribution\b/gi, '异常分布'],
+    [/\brecognition accuracy\b/gi, '识别准确率'],
+    [/\bregional finance\b/gi, '区域财务'],
+    [/\bacross time zones\b/gi, '跨时区'],
+    [/\bperiodic reports?\b/gi, '定期报告'],
+    [/\bto identify\b/gi, '以识别'],
+    [/\bidentify\b/gi, '识别'],
+    [/\bpain points\b/gi, '痛点'],
+    [/\bAligned\b/gi, '对齐了'],
+    [/\bproduct discovery\b/gi, '产品探索'],
+    [/\broadmap\b/gi, '产品路线图'],
+    [/\bprototype\b/gi, '原型'],
+    [/\bengineers\b/gi, '名工程师'],
+    [/\bthe module\b/gi, '该模块'],
+    [/\bconducted\b/gi, '开展了'],
+    [/\binterviewed\b/gi, '访谈了'],
+    [/\bdesigned\b/gi, '设计了'],
+    [/\bdeveloped\b/gi, '开发了'],
+    [/\bbuilt\b/gi, '搭建了'],
+    [/\blaunched\b/gi, '上线了'],
+    [/\bimproved\b/gi, '提升了'],
+    [/\boptimized\b/gi, '优化了'],
+    [/\banalyzed\b/gi, '分析了'],
+    [/\bmaintained\b/gi, '维护了'],
+    [/\bissued\b/gi, '输出了'],
+    [/\bcollaborated with\b/gi, '与'],
+    [/\bpartnered with\b/gi, '与'],
+    [/\bto launch\b/gi, '共同推进上线'],
+    [/\bin Figma\b/gi, '用 Figma'],
+    [/\bin SQL\b/gi, '用 SQL'],
+    [/\bProduct Manager Intern\b/gi, '产品经理实习'],
+    [/\bProduct Manager\b/gi, '产品经理'],
+    [/\bData Analyst\b/gi, '数据分析师']
+  ];
+  function translateEn(text) {
+    var t = String(text || '');
+    EN_PHRASES.forEach(function (pair) { t = t.replace(pair[0], pair[1]); });
+    return t.replace(/\s{2,}/g, ' ').trim();
+  }
+  // 把一组动作概括成「我做了什么；最终取得什么结果」，不复制长句、不截断
+  function summarizeActions(actions) {
+    var doing = [], results = [];
+    actions.forEach(function (action) {
+      var text = translateEn(action).replace(/^[-•*·\s]+/, '');
+      if (EXP_RESULT.test(text) || /\d+\s*%/.test(text)) results.push(text);
+      else doing.push(text);
+    });
+    var body = doing.length ? '我' + doing.join('；') : '我参与了相关工作';
+    var tail = results.length ? '，最终' + results.join('；') : '';
+    return body + tail + '。';
+  }
+
   function isPersonalLine(text) {
     return (EXP_CONTACT.test(text) && !EXP_ACTION.test(text)) ||
       (EXP_EDU.test(text) && !EXP_ACTION.test(text)) ||
@@ -257,7 +349,10 @@
   function extractExperiences(resume) {
     var out = [], context = '', bucket = [];
     function flush() {
-      if (context && bucket.length) out.push(context + '：' + short(bucket.join('；'), 260));
+      if (context && bucket.length) {
+        var ctx = /[A-Za-z]{3}/.test(context) ? translateEn(context) : context;
+        out.push(ctx + '：' + summarizeActions(bucket));
+      }
       bucket = [];
     }
     lines(resume).forEach(function (line) {
@@ -266,11 +361,11 @@
       if (isPersonalLine(clean)) { flush(); context = ''; return; }
       if (EXP_SECTION_END.test(clean)) { flush(); context = ''; return; }
       if (EXP_SUBHEAD.test(clean)) return; // 职责类小标题保留上文，不单独成为经历
-      if (looksLikeContext(clean)) { flush(); context = short(clean, 70); return; }
+      if (looksLikeContext(clean)) { flush(); context = clauseText(clean, 1); return; }
       var hasAction = EXP_ACTION.test(clean);
       var hasResult = EXP_RESULT.test(clean) || /\d/.test(clean);
       if (hasAction && (context || hasResult)) {
-        bucket.push(short(clean, 150));
+        bucket.push(clean);
         if (bucket.length >= 4) flush();
       }
     });
@@ -286,13 +381,13 @@
       if (clean.length < 6) return;
       if (/^(岗位职责|任职要求|岗位要求|职位要求|岗位描述|工作职责|任职要求)[:：]?$/.test(clean)) return;
       if (/^(岗位|公司)[:：]/.test(clean) && clean.length < 32) return;
-      out.push(short(clean, 110));
+      out.push(clauseText(clean, 3));
     });
     return uniq(out).slice(0, 8);
   }
   function quantScore(resume) {
-    var nums = String(resume || '').match(/\d+(?:\.\d+)?\s*%?/g) || [];
-    return { count: nums.length, score: Math.max(25, Math.min(95, 32 + nums.length * 6)) };
+    var nums = meaningfulQuant(resume);
+    return { count: nums.length, score: Math.max(25, Math.min(95, 30 + nums.length * 9)) };
   }
   // JD 要求里提取完整短语，绝不按固定字数截断，也不把章节标题当成关键词
   var REQ_SIGNAL = /(负责|要求|具备|熟悉|掌握|熟练|优先|经验|能力|技能|参与|主导|设计|分析|沟通|协作|了解|落地|推动|must|should|required|requirement|experience|skill|ability|proficien|familiar|responsible|knowledge|strong)/i;
@@ -303,6 +398,42 @@
       .filter(function (s) { return s.length >= 3 && s.length <= 80 && !JD_HEADING.test(s); });
     var strong = segs.filter(function (s) { return REQ_SIGNAL.test(s); });
     return (strong.length ? strong : segs).slice(0, 2);
+  }
+
+  // 演练范围：从 JD 要求里统计主题出现频次并结合本次低分维度排序，不是随机选题
+  var THEME_RULES = [
+    { label: '需求调研与客户访谈', re: /需求调研|需求分析|用户访谈|客户访谈|访谈用户|收集需求|requirements?|user interview|customer interview|discovery|gather/i },
+    { label: '产品设计与原型交付', re: /产品设计|原型|PRD|BRD|Axure|Figma|交互设计|prototype|product design|wireframe/i },
+    { label: '数据分析与实验', re: /数据分析|SQL|Python|AB\s*实验|A\/B|漏斗|指标|报表|data analysis|experiment|funnel|metrics|tableau/i },
+    { label: '跨部门协作与推动', re: /跨部门|协作|沟通|推动|对齐|stakeholder|cross-functional|collaborat|communicat/i },
+    { label: '项目管理与优先级', re: /优先级|项目节奏|项目管理|路线图|排期|roadmap|prioriti|project management|timeline/i },
+    { label: '目标业务与行业理解', re: /企业服务|SaaS|To\s*B|B\s*端|C\s*端|电商|零售|直播|内容生态|业务流程|客户成功|livestream|e-?commerce|content|business/i },
+    { label: '技术实现与工具应用', re: /开发|接口|API|数据库|工程|Python|Excel|Tableau|Java|JavaScript|React|Vue|engineering|technical|integration/i }
+  ];
+  function focusAreas(ctx) {
+    var jd = String(ctx.jd || '');
+    var reqs = ctx.requirements || [];
+    var score = ctx.score || {};
+    var low = (score.dimensions || []).filter(function (d) { return Number(d.score) < 60; }).map(function (d) { return d.name; });
+    var missing = score.missingKeywords || [];
+    var ranked = THEME_RULES.map(function (rule) {
+      var inReq = reqs.filter(function (r) { return rule.re.test(r); }).length;
+      var matches = jd.match(new RegExp(rule.re.source, 'gi')) || [];
+      var inMissing = missing.some(function (k) { return rule.re.test(k); });
+      var weight = inReq * 3 + Math.min(matches.length, 6) + (inMissing ? 2 : 0);
+      var why = [];
+      if (inReq) why.push('JD 中 ' + inReq + ' 条明确要求涉及');
+      else if (matches.length) why.push('JD 中出现 ' + matches.length + ' 次相关表述');
+      if (inMissing) why.push('简历缺少对应证据');
+      return { label: rule.label, weight: weight, basis: why.join('，') || '与岗位职责直接相关' };
+    }).filter(function (x) { return x.weight > 0; })
+      .sort(function (a, b) { return b.weight - a.weight; });
+    if (low.some(function (n) { return n.indexOf('量化') !== -1; })) {
+      ranked.push({ label: '结果量化与复盘', weight: 4, basis: '本次量化成果维度低于 60 分，面试会被追问结果口径' });
+      ranked.sort(function (a, b) { return b.weight - a.weight; });
+    }
+    if (!ranked.length) ranked.push({ label: '岗位核心职责', weight: 1, basis: 'JD 未提供可分类的职责条目，请按岗位原文准备' });
+    return ranked.slice(0, 5);
   }
 
   var mockResponders = {
@@ -319,9 +450,11 @@
       var reqs = parse.requirements || extractRequirements(jd);
       var exps = parse.experiences || extractExperiences(resume);
       if (!keys.length) {
-        // JD 不在词表覆盖范围内时，退化为从要求里取短语，仍然只依赖用户输入
-        keys = reqs.slice(0, 6).map(function (r) { return short(r.replace(/[，。、（）()：:]/g, ''), 6); })
-          .filter(function (k) { return k.length >= 2; });
+        // JD 不在词表覆盖范围内时，从要求里取完整短语；绝不按固定字数截断
+        keys = [];
+        reqs.forEach(function (r) {
+          if (keys.length < 8) keys = uniq(keys.concat(phraseFromRequirement(r)));
+        });
       }
       var hit = keys.filter(function (k) { return inText(resume, k); });
       var missing = keys.filter(function (k) { return !inText(resume, k); });
@@ -347,7 +480,7 @@
         { name: '硬技能关键词覆盖率', score: cover, evidence: 'JD 关键词命中 ' + hit.length + '/' + keys.length + '（' + (short(hit.join('、'), 46) || '无') + '）' },
         { name: '语义相似度', score: semantic, evidence: '经历描述与 JD 关键词的重合度约 ' + Math.round(overlap * 100) + '%' },
         { name: '经历相关性', score: relevance, evidence: '简历提取到 ' + exps.length + ' 条经历，其中与 JD 要求相关的表述约 ' + Math.round(overlap * 100) + '%' },
-        { name: '量化成果', score: quant.score, evidence: '简历中含 ' + quant.count + ' 处数字/百分比表述' + (quant.count < 4 ? '，量化偏少' : '') }
+        { name: '量化成果', score: quant.score, evidence: '简历中含 ' + quant.count + ' 处带指标含义的量化结果（年份不计入）' + (quant.count < 4 ? '，量化偏少' : '') }
       ];
       var total = Math.round(dims[0].score * 0.4 + dims[1].score * 0.3 + dims[2].score * 0.2 + dims[3].score * 0.1);
       // 一句话总评：只说通过与否和缺口数量，不再罗列被截断的关键词
@@ -429,21 +562,25 @@
       var e0 = exps[0] || ('一段与「' + role + '」相关的真实经历');
       var e1 = exps[1] || e0;
       var focus = keys[0] || '岗位的核心要求';
-      function detail(exp) {
-        var parts = String(exp || '').split('：');
-        if (parts.length === 1) return short(exp, 180);
-        return parts[0] + '，你做过：' + short(parts.slice(1).join('：'), 180);
+      // 经历已经是概括好的句子，直接引用整段；不在词中间截断
+      function excerpt(exp) {
+        var s = String(exp || '');
+        var i = s.indexOf('：');
+        var ctx = i >= 0 ? s.slice(0, i) : '';
+        var body = i >= 0 ? s.slice(i + 1) : s;
+        if (!/[。！？]$/.test(body)) body += '。';
+        return (ctx ? '在「' + ctx + '」中，' : '') + body;
       }
       return {
         questions: [
           {
             type: 'JD定制题',
-            title: '你在「' + detail(e0) + '」。请按背景—任务—行动—结果完整讲一遍：当时要解决什么问题，你具体做了哪几件事，最终结果如何，其中哪几步是你独立负责的？',
-            hint: '必须落到具体动作和数字；把「我做了什么」和「团队做了什么」分开，并主动联系 JD 中的「' + focus + '」。'
+            title: '你简历里有一段经历：' + excerpt(e0) + '请按背景—任务—行动—结果完整讲一遍：当时要解决什么问题，你具体做了哪几件事，最终结果如何，其中哪几步是你独立负责的？',
+            hint: '必须落到具体动作和有指标含义的结果；把「我做了什么」和「团队做了什么」分开，并主动联系 JD 中的「' + focus + '」。'
           },
           {
             type: 'JD定制题',
-            title: '你还做过「' + detail(e1) + '」。如果把这段经验迁移到「' + role + '」，哪些方法可以直接复用、哪些做法必须调整？请举一个具体动作说明。',
+            title: '你还做过：' + excerpt(e1) + '如果把这段经验迁移到「' + role + '」，哪些方法可以直接复用、哪些做法必须调整？请举一个具体动作说明。',
             hint: '说清迁移的边界和原因，不要只说「能力通用」；结合 JD 里的「' + focus + '」解释。'
           },
           {
@@ -454,7 +591,7 @@
           {
             type: '企业认知题',
             title: '你为什么想加入「' + company + '」？' + (ctx.companyResearch && ctx.companyResearch.status === 'found'
-              ? '公开资料显示它「' + short(ctx.companyResearch.business, 60) + '」。结合这块业务，说说你对赛道的理解和能贡献什么。'
+              ? '公开资料显示它「' + clauseText(ctx.companyResearch.business, 2) + '」。结合这块业务，说说你对赛道的理解和能贡献什么。'
               : '结合你能查到的业务信息，说说你对它所在赛道的理解，以及你能贡献什么。'),
             hint: '点名目标公司，结合它的业务和 JD 职责作答；公司信息请核对来源，推断不等于官方表述。'
           },
@@ -470,7 +607,7 @@
       var answer = (ctx.answer || '');
       var len = answer.length;
       var base = Math.min(85, 45 + Math.floor(len / 12));
-      var hasNumber = /\d/.test(answer);
+      var hasNumber = meaningfulQuant(answer).length > 0;
       var hasStar = /背景|情境|任务|行动|结果|当时|于是|最终/.test(answer);
       return {
         score: Math.max(30, base + (hasNumber ? 8 : 0) + (hasStar ? 6 : 0)),
@@ -496,23 +633,50 @@
     suggest: function (ctx) {
       var answer = ctx.answer || '';
       var exps = ctx.experiences || [];
-      var expText = exps.join(' ');
-      var num = (expText.match(/\d+(?:\.\d+)?%?/) || [])[0];
-      var example = num ? '，例如你简历里的「' + num + '」' : '';
-      var weakSpots = [];
+      var first = String(exps[0] || '');
+      var cut = first.indexOf('：');
+      var contextText = cut >= 0 ? first.slice(0, cut) : '';
+      var body = (cut >= 0 ? first.slice(cut + 1) : first).replace(/。$/, '');
+      var actions = [], results = [];
+      body.split('；').forEach(function (part) {
+        var p = part.replace(/^我/, '').trim();
+        if (!p) return;
+        if (/^最终/.test(p)) results.push(p.replace(/^最终/, ''));
+        else actions.push(p);
+      });
+      var a0 = actions[0] || '负责这段经历里最核心的一块工作';
+      var a1 = actions[1] || '';
+      var a2 = actions[2] || '';
+      var resultText = results.join('；') || '完成了这段工作并沉淀了可复用的方法';
+      var quant = meaningfulQuant(exps.join(' '));
 
+      var star = [
+        { label: '背景', text: contextText
+          ? '当时我在「' + contextText + '」，这段经历围绕' + a0 + '展开。'
+          : '当时的场景是' + a0 + '。' },
+        { label: '任务', text: '我的任务是' + a0 + (a1 ? '，同时要推进' + a1 : '') + '。' },
+        { label: '行动', text: '我先' + a0 + (a1 ? '；接着' + a1 : '') + (a2 ? '；然后' + a2 : '') + '。' },
+        { label: '结果', text: '最终' + resultText + '；其中我独立负责的是' + a0 + '，团队配合完成其余环节。' }
+      ];
+      var reference = contextText
+        ? '当时我在「' + contextText + '」。' + star[1].text + star[2].text + star[3].text
+        : star[0].text + star[1].text + star[2].text + star[3].text;
+
+      var weakSpots = [];
       if (answer.length > 0 && answer.length < 60) {
         weakSpots.push({
-          original: answer.length > 34 ? answer.slice(0, 34) + '…' : answer,
+          original: clauseText(answer, 1),
           problem: '回答偏短，缺少情境与动作的细节，面试官无法判断你具体做了什么。',
           rewrite: '按「背景—任务—我做了什么—结果」四步展开，每步至少一句具体动作。'
         });
       }
-      if (!/\d/.test(answer)) {
+      if (!meaningfulQuant(answer).length) {
         weakSpots.push({
-          original: '「' + (answer.slice(0, 20) || '……') + '」中没有数字',
-          problem: '结果不可衡量，面试官无法判断这件事的影响有多大。',
-          rewrite: '补一个你简历里真实存在的数字' + example + '，并说明计算口径。'
+          original: '回答里没有带指标含义的结果',
+          problem: '结果不可衡量，面试官无法判断这件事的影响有多大；年份和无单位的小数字不算结果。',
+          rewrite: quant.length
+            ? '补一个你简历里真实存在的量化结果（如「' + quant[0] + '」），并说明计算口径。'
+            : '补一个你简历里真实存在的结果数字或明确产出，并说明计算口径。'
         });
       }
       if (!/背景|情境|当时|任务|于是|行动|最终|结果/.test(answer)) {
@@ -530,17 +694,11 @@
         });
       }
 
-      var reference = [
-        '（背景）当时我在《你简历里的某个项目》负责《具体模块》，遇到了《一个可描述的困难或目标》。',
-        '（任务）我的任务是《你要达成的目标》，并且要在《某个约束，如时间或资源》下完成。',
-        '（行动）我先《你做的第一件事，如访谈用户 / 拉数据》，发现《一个具体发现》；接着《你的关键决策》，把方案按《你的排序标准》排了优先级；然后《你怎么推动他人一起做》。',
-        '（结果）最终《一个可量化的结果' + example.replace(/^，例如/, '，如') + '》，其中我个人的贡献是《你独立负责的那一步》。'
-      ].join('\n');
-
       return {
+        star: star,
         reference: reference,
         weakSpots: weakSpots.slice(0, 4),
-        note: '《》里的内容请替换成你简历里真实发生过的事，不要照抄示范里的占位文字。'
+        note: '这版示范用你简历里的真实经历写成；细节与事实不符时，请按你自己做过的事调整，不要照抄。'
       };
     },
     verify: function (ctx) {
@@ -549,23 +707,21 @@
       var claims = [];
       var seen = {};
 
-      // 从回答中抽取带数字的事实声明，与简历按 token 精确对账
-      var numRe = /(\d+(?:\.\d+)?\s*%?)/g;
-      var resumeTokens = (resume.match(/\d+(?:\.\d+)?\s*%?/g) || []).map(function (t) { return t.replace(/\s/g, ''); });
-      var m;
-      while ((m = numRe.exec(answer)) !== null && claims.length < 5) {
-        var token = m[1].trim();
-        if (seen[token]) continue;
-        seen[token] = 1;
+      // 只抽取带指标含义的量化结果；年份与孤立小数字不参与对账
+      var resumeTokens = meaningfulQuant(resume).map(function (t) { return t.replace(/\s/g, ''); });
+      meaningfulQuant(answer).slice(0, 5).forEach(function (raw) {
+        var token = raw.trim();
         var normalized = token.replace(/\s/g, '');
+        if (seen[normalized]) return;
+        seen[normalized] = 1;
         var inResume = resumeTokens.indexOf(normalized) !== -1;
         claims.push({
-          text: '提到「' + token + '」这一量化结果',
+          text: '提到量化结果「' + token + '」',
           status: inResume ? 'supported' : 'unverifiable',
-          evidence: inResume ? '简历中出现过相同数字，可对应到原始经历' : '简历中未找到该数字，面试中容易被追问出处',
-          detail: inResume ? '数字有据可查，可以放心展开讲计算口径。' : '如果这是估算，请说明计算方式；如果只是参考值，建议换成你简历里的真实数字。'
+          evidence: inResume ? '简历中出现过相同的量化结果，可对应到原始经历' : '简历中未找到该结果，面试中容易被追问计算口径',
+          detail: inResume ? '数字有据可查，可以放心展开讲计算口径。' : '如果这是估算，请说明计算方式；如果只是参考值，建议换成你简历里的真实结果。'
         });
-      }
+      });
 
       // 检查强角色词：只有当简历出现同一个词时才算有依据
       ['主导', '独立负责', '带领', '从0到1', '从 0 到 1', '统筹'].forEach(function (w) {
@@ -625,7 +781,7 @@
       if (!gaps.length) gaps.push('追问环节的深层细节还可以更扎实');
 
       var strengths = [];
-      if (reviews.some(function (r) { return /\d/.test(r.answer || ''); })) strengths.push('有数据意识，能主动给出量化结果');
+      if (reviews.some(function (r) { return meaningfulQuant(r.answer || '').length > 0; })) strengths.push('有数据意识，能主动给出带指标含义的结果');
       if (reviews.some(function (r) { return (r.followups || []).length && (r.followupAvg || 0) >= 60; })) strengths.push('面对追问能守住主要事实，细节经得起深挖');
       if (verifySummary.risk === 'low') strengths.push('回答与简历一致，没有明显的包装过度');
       if (!strengths.length) strengths.push('能够完整回答问题，没有明显跑题');
@@ -769,6 +925,8 @@
   global.InterUData = {
     prompts: prompts,
     samples: samples,
+    focusAreas: focusAreas,
+    meaningfulQuant: meaningfulQuant,
     mock: { call: call }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
