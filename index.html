@@ -181,20 +181,30 @@
           </div>
           <div id="parse-result" class="hidden">
             <div class="data-source" id="data-source"></div>
-            <div class="result-grid">
-              <div class="result-panel">
-                <h3>从简历提取的经历</h3>
-                <div id="experiences-list" class="chip-list"></div>
+            <div class="inline-api hidden" id="inline-api">
+              <div class="inline-api-head">
+                <strong>接入你的模型 API Key</strong>
+                <span>填写后立即用新模型重新解析；Key 只保存在本机浏览器</span>
               </div>
-              <div class="result-panel">
-                <h3>岗位核心要求</h3>
-                <div id="requirements-list" class="chip-list"></div>
+              <div class="inline-api-row">
+                <select id="inline-provider" aria-label="模型服务商">
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Claude</option>
+                  <option value="mock">Mock 演示（无需 Key）</option>
+                </select>
+                <input type="password" id="inline-api-key" placeholder="API Key（sk-…）" autocomplete="off">
+                <input type="text" id="inline-model" placeholder="模型名称（可选）">
+                <button class="btn btn-primary" id="btn-inline-save" type="button">保存并重新解析</button>
+                <button class="btn btn-ghost" id="btn-inline-cancel" type="button">取消</button>
               </div>
+              <p class="hint">请求从你的浏览器直连模型厂商，不经过 Inter U 的服务器。也可到右上角「设置」配置模型对比。</p>
             </div>
+            <div class="ats-preview" id="ats-preview"></div>
             <div class="ats-summary" id="ats-summary"></div>
             <div class="action-bar">
               <button class="btn btn-ghost" id="btn-back-2" type="button">返回修改材料</button>
-              <button class="btn btn-primary" id="btn-to-score" type="button">查看匹配结果 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button class="btn btn-primary" id="btn-to-score" type="button">查看四维评分明细 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </div>
           </div>
         </div>
@@ -280,7 +290,7 @@
             <div><h2>岗位与公司速览</h2><p>先建立基础认知，再开始演练</p></div>
           </div>
           <div id="briefing-content" class="prose"></div>
-          <div class="mini-quiz" id="mini-quiz"></div>
+          <div class="mini-quiz hidden" id="mini-probe"></div>
           <div class="action-bar">
             <button class="btn btn-ghost" id="btn-back-4" type="button">重新选择</button>
             <button class="btn btn-primary" id="btn-to-interview" type="button">开始模拟面试 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
@@ -445,6 +455,23 @@
     <div class="modal-foot">
       <button class="btn btn-ghost" id="btn-clear-keys" type="button">清除本地数据</button>
       <div><button class="btn btn-secondary" id="btn-cancel-settings" type="button">取消</button><button class="btn btn-primary" id="btn-save-settings" type="button">保存设置</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 语音输入环境帮助：点击语音按钮或识别失败时打开，给出可操作步骤 -->
+<div class="modal-overlay hidden" id="voice-help-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="voice-help-title">
+    <div class="modal-head">
+      <div><h2 id="voice-help-title">语音输入需要设置</h2><p id="voice-help-sub">按下面的步骤处理后再试，也可以直接手动输入</p></div>
+      <button class="btn btn-ghost icon-btn" id="btn-voice-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="voice-help-body" id="voice-help-body"></div>
+      <div class="voice-help-actions">
+        <button class="btn btn-secondary" id="btn-voice-typing" type="button">改用键盘输入</button>
+        <button class="btn btn-primary" id="btn-voice-retry" type="button">我已设置，重试语音</button>
+      </div>
     </div>
   </div>
 </div>

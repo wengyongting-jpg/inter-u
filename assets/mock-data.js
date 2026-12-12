@@ -12,9 +12,9 @@
     parse: function (ctx) {
       return [
         '请解析岗位 JD 与候选人简历，输出 JSON 对象，格式为：',
-        '{"experiences":["经历1（只来自简历，含公司/项目/成果）",...],"requirements":["岗位核心要求1（只来自 JD）",...]}',
-        'experiences 只从简历提取 3-6 条真实的工作/项目经历，每条必须是「在某公司/项目里做了什么、结果如何」；',
-        '严禁把姓名、手机号、邮箱、微信、住址、教育背景、技能清单、证书、章节标题或 JD 内容当作经历；requirements 只从 JD 提取 4-8 条核心要求，不要从简历提取。',
+        '{"experiences":["经历1（只来自简历，完整包含公司/项目名称 + 具体动作 + 结果）",...],"requirements":["岗位核心要求1（只来自 JD）",...]}',
+        'experiences 只从简历提取 3-6 条真实的工作/项目经历，每条必须是一整段「在某公司/项目里，做了哪几件事，结果如何」，保留原文里的动作与结果，不能只写孤立关键词或章节标题；',
+        '严禁把姓名、手机号、邮箱、微信、住址、教育背景、技能清单、证书、章节标题（如 Responsibilities / 教育背景）或 JD 内容当作经历；requirements 只从 JD 提取 4-8 条核心要求，不要从简历提取。',
         '严格区分「目标公司」（候选人即将面试的公司）和「候选人过往公司」（简历里实习过的公司），两者不可混为一谈。',
         '只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供'),
@@ -28,7 +28,8 @@
         '{"dimensions":[{"name":"硬技能关键词覆盖率","score":0,"evidence":"依据"}],',
         '"missingKeywords":["缺失关键词"],"summary":"一句话总评"}',
         'dimensions 固定四项且顺序为：硬技能关键词覆盖率、语义相似度、经历相关性、量化成果。',
-        '分数为 0-100 的整数，必须客观，不要一律给高分。只输出 JSON。',
+        '分数为 0-100 的整数，必须客观，不要一律给高分。',
+        'missingKeywords 必须是 JD 原文里的完整关键词或完整短语，不得截断、不得省略号、不得放章节标题；summary 一句话说清通过与否和缺口方向，不要罗列被截断的词。只输出 JSON。',
         '\n【岗位 JD】\n' + ctx.jd,
         '\n【原始简历】\n' + ctx.resume,
         '\n【解析结果】\n' + JSON.stringify(ctx.parse)
@@ -47,7 +48,8 @@
       return [
         '为完全不了解该岗位的候选人生成一份入门科普，输出 JSON 对象，格式为：',
         '{"content":"分段的简体中文说明，包含：岗位定位、核心职责、典型能力要求、面试常见考察点",',
-        '"quiz":{"question":"检验理解的小问题","options":["选项A","选项B","选项C"],"correctIndex":0,"explanation":"解析"}}',
+        '"probe":"一道开放式面试级岗位认知题：要求候选人说明这个岗位最核心的两项考察点、依据是什么、自己哪段经历能证明其中一项，2 分钟作答"}',
+        '不要生成选择题或判断题。probe 必须结合目标公司与这份 JD，能考察深度理解，而不是让人勾选关键词。',
         'content 中可使用 \n 换行，不要使用 Markdown 标题符号；开头要点名目标公司，并结合给出的 JD 说明这个岗位具体做什么，不要写成通用科普。',
         'content 必须包含三个小节：【公司业务与愿景】【这家公司偏好的候选人特质】【岗位与面试考察点】。',
         '公司信息只能取自下面「公司公开资料 / 用户补充」，并明确标注哪些是公开事实、哪些是基于资料与 JD 的推断；没有资料时直说没有，禁止编造愿景或办公文化。只输出 JSON。',
@@ -64,6 +66,8 @@
         '根据 JD、候选人经历和面试模式生成 5 道模拟面试问题，输出 JSON 对象，格式为：',
         '{"questions":[{"type":"JD定制题|宝洁八大问|企业认知题","title":"问题内容","hint":"回答提示"}]}',
         '5 道题中至少包含 2 道紧扣候选人过往经历的 JD 定制题、1 道宝洁八大问（按 JD 场景改写）、1 道企业认知题。',
+        'JD 定制题必须引用【候选人经历】里的完整经历：点名公司/项目、列出这段经历里具体做了哪几件事和最终结果，再要求候选人按背景—任务—行动—结果讲清楚个人贡献；',
+        '禁止只引用章节标题（如 Responsibilities）或孤立关键词来出题，禁止用「你的简历里写到某关键词」这种问法，否则候选人无从作答。',
         '企业认知题必须点名【目标公司名称】，问候选人「为什么选择这家公司、对这家公司业务的理解」；不要把候选人过往实习的公司当成目标公司。',
         '问题要具体、有追问空间，不要泛泛而谈。只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供，企业认知题用「目标公司」指代，不要编造具体名字'),
@@ -200,8 +204,6 @@
     '指标体系', '报表', '数据可视化', '机器学习', '深度学习', '大模型',
     'Prompt', 'RAG', 'LLM', '推荐算法', '数据挖掘', 'API', '微服务', '数据库'
   ];
-  var QUIZ_DISTRACTORS = ['区块链底层开发', '影视后期剪辑', '临床护理操作', '精算建模', '报关实务', '同声传译'];
-
   function norm(s) { return String(s || '').toLowerCase().replace(/[\s\-_/]/g, ''); }
   function uniq(arr) {
     var seen = {}, out = [];
@@ -228,42 +230,51 @@
     var first = lines(jd)[0];
     return first ? short(first, 36) : '目标岗位';
   }
-  // 从简历逐行抽取真实经历：只收「公司/项目上下文 + 工作动作或成果」，绝不收个人信息和章节行
-  var EXP_SECTION = /^(教育背景|教育经历|实习经历|工作经历|项目经历|校园经历|社会实践|技能|专业技能|英语|语言能力|个人简介|自我评价|获奖|荣誉|证书|联系方式|姓名|电话|手机|邮箱|微信|地址|性别|年龄|籍贯|政治面貌|求职意向)/;
-  var EXP_CONTACT = /(1[3-9]\d{9})|([\w.\-]+@[\w.\-]+\.[A-Za-z]{2,})|(微信号?)|(手机号)|(联系电话)|(邮箱)|(e-?mail)|linkedin|github|http/i;
-  var EXP_EDU = /(大学|学院|学校|专业|本科|硕士|博士|大专|gpa|cet|学历|学位|届)/i;
+  // 从简历按「公司/项目上下文 + 多条动作/成果」整段抽取经历，兼容中英文简历
+  var EXP_SECTION_END = /^(教育背景|教育经历|实习经历|工作经历|项目经历|校园经历|社会实践|技能|专业技能|英语|语言能力|个人简介|自我评价|获奖|荣誉|证书|联系方式|姓名|电话|手机|邮箱|微信|地址|性别|年龄|籍贯|政治面貌|求职意向|其他信息|education|academic background|skills|technical skills|languages|certificates|certifications|awards|interests|summary|profile|personal (?:information|details)|contact|objective|highlights|work experience|professional experience|internships?|projects|project experience|work history|career)/i;
+  var EXP_SUBHEAD = /^(工作职责|工作内容|职责|主要职责|工作描述|主要成果|responsibilities|duties|key responsibilities|what you did|accomplishments|achievements|key achievements)/i;
+  var EXP_CONTACT = /(1[3-9]\d{9})|([\w.\-]+@[\w.\-]+\.[A-Za-z]{2,})|(微信号?)|(手机号)|(联系电话)|(邮箱)|(e-?mail)|linkedin|github|https?:\/\/|www\./i;
+  var EXP_EDU = /(大学|学院|学校|专业|本科|硕士|博士|大专|gpa|cet|学历|学位|届|\b(university|college|bachelor|master|phd|gpa)\b)/i;
   var EXP_SKILL = /(熟练掌握|精通|熟悉|掌握|技能清单|熟练使用|熟练运用)/;
-  var EXP_ACTION = /(负责|参与|主导|设计|搭建|优化|推动|完成|开发|分析|运营|策划|执行|协助|管理|带领|统筹|实现|交付|梳理|调研|输出|跟进|落地|提升|降低|增长|减少|节约|支持|维护|测试|上线|迭代|复盘|协作|沟通|组织|制定|监控|定位|解决|担任|撰写|提炼|配置|访谈|搭建|推进)/;
-  var EXP_CONTEXT = /(实习|兼职|公司|科技|集团|有限|企业|工作室|实验室|中心|事业部|部门|项目|工程师|经理|分析师|设计师|产品经理|运营|研究员|开发|负责人|志愿者|社团)/;
+  var EXP_ACTION_CN = /(负责|参与|主导|设计|搭建|优化|推动|完成|开发|分析|运营|策划|执行|协助|管理|带领|统筹|实现|交付|梳理|调研|输出|跟进|落地|提升|降低|增长|减少|节约|支持|维护|测试|上线|迭代|复盘|协作|沟通|组织|制定|监控|定位|解决|担任|撰写|提炼|配置|访谈|推进)/;
+  var EXP_ACTION_EN = /\b(led|lead|managed|built|designed|developed|launched|improved|optimized|analyzed|conducted|collaborated|created|delivered|drove|implemented|increased|reduced|owned|partnered|researched|supported|assisted|coordinated|defined|executed|automated|mentored|spearheaded|tested|maintained|produced|wrote|presented|mapped|validated|interviewed|gathered|tracked|monitored|scoped|prioritized|translated|configured|integrated|scaled|responsible)\b/i;
+  var EXP_ACTION = new RegExp('(' + EXP_ACTION_CN.source + ')|(' + EXP_ACTION_EN.source + ')', 'i');
+  var EXP_ORG = /(公司|集团|科技|有限|企业|工作室|实验室|中心|事业部|部门|项目|工程师|经理|分析师|设计师|产品经理|运营|研究员|开发|负责人|志愿者|社团|实习|inc\b|ltd\b|llc\b|corp\b|company|technologies|group|intern|manager|engineer|analyst|designer|product|operations|consultant|associate|lead)/i;
+  var EXP_DATE = /(\d{4}[.\-\/年]\d{1,2}|\b(19|20)\d{2}\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}|\b(?:19|20)\d{2}\s*(?:[-–—]|to)\s*(?:present|now|(?:19|20)\d{2}))/i;
+  var EXP_RESULT = /(提升|降低|增长|完成|上线|交付|增加|减少|节约|\d+\s*%|\b(increased|reduced|improved|grew|saved|launched|delivered)\b)/i;
 
   function isPersonalLine(text) {
-    return EXP_SECTION.test(text) || EXP_CONTACT.test(text) ||
+    return (EXP_CONTACT.test(text) && !EXP_ACTION.test(text)) ||
       (EXP_EDU.test(text) && !EXP_ACTION.test(text)) ||
       (EXP_SKILL.test(text) && !EXP_ACTION.test(text));
   }
-
+  function looksLikeContext(text) {
+    if (text.length < 6 || text.length > 120) return false;
+    if (EXP_DATE.test(text) && EXP_ORG.test(text)) return true;
+    return EXP_ORG.test(text) && !EXP_ACTION.test(text) && !/[，,；;。]/.test(text) &&
+      !/\d+\s*%/.test(text);
+  }
   function extractExperiences(resume) {
-    var out = [], context = '';
+    var out = [], context = '', bucket = [];
+    function flush() {
+      if (context && bucket.length) out.push(context + '：' + short(bucket.join('；'), 260));
+      bucket = [];
+    }
     lines(resume).forEach(function (line) {
       var clean = line.replace(/^[-•*·\d.、)\s]+/, '').replace(/[；;，,。]\s*$/, '').trim();
       if (clean.length < 6) return;
-      if (EXP_SECTION.test(clean)) { context = ''; return; }
-      if (isPersonalLine(clean)) return;
-      var hasDate = /\d{4}[.\-\/年]\d{1,2}/.test(clean);
-      var looksLikeProject = /[（(][^）)]*项目[^）)]*[）)]/.test(clean);
-      // 公司 / 职位 / 项目行作为下文的上下文前缀。必须先于动作判断，否则「运营实习生」会被误当成一条经历
-      if ((hasDate || looksLikeProject) && EXP_CONTEXT.test(clean) &&
-          clean.length < 44 && !/[，,；;。]/.test(clean)) {
-        context = short(clean, 50);
-        return;
-      }
-      // 正文行必须有工作动作；无上下文时要求同时出现成果数字，避免把个人简介误收进来
+      if (isPersonalLine(clean)) { flush(); context = ''; return; }
+      if (EXP_SECTION_END.test(clean)) { flush(); context = ''; return; }
+      if (EXP_SUBHEAD.test(clean)) return; // 职责类小标题保留上文，不单独成为经历
+      if (looksLikeContext(clean)) { flush(); context = short(clean, 70); return; }
       var hasAction = EXP_ACTION.test(clean);
-      var hasResult = /\d/.test(clean) || /(提升|降低|增长|完成|上线|交付)/.test(clean);
+      var hasResult = EXP_RESULT.test(clean) || /\d/.test(clean);
       if (hasAction && (context || hasResult)) {
-        out.push((context ? context + '：' : '') + short(clean, 110));
+        bucket.push(short(clean, 150));
+        if (bucket.length >= 4) flush();
       }
     });
+    flush();
     return uniq(out).slice(0, 6);
   }
   // 从 JD 逐行抽取核心要求：编号行、职责行、要求行
@@ -282,6 +293,16 @@
   function quantScore(resume) {
     var nums = String(resume || '').match(/\d+(?:\.\d+)?\s*%?/g) || [];
     return { count: nums.length, score: Math.max(25, Math.min(95, 32 + nums.length * 6)) };
+  }
+  // JD 要求里提取完整短语，绝不按固定字数截断，也不把章节标题当成关键词
+  var REQ_SIGNAL = /(负责|要求|具备|熟悉|掌握|熟练|优先|经验|能力|技能|参与|主导|设计|分析|沟通|协作|了解|落地|推动|must|should|required|requirement|experience|skill|ability|proficien|familiar|responsible|knowledge|strong)/i;
+  var JD_HEADING = /^(about|responsibilities|requirements|qualifications|what you|who you|our mission|building|about the team|about us|we are|you will|the role|company|job description|description|overview|key responsibilities|what we offer|benefits|core|key|skills|experience|education|summary|profile|duties|job summary|position|highlights|responsibilities and)/i;
+  function phraseFromRequirement(req) {
+    var clean = String(req || '').replace(/^\d+[.、)]\s*/, '').trim();
+    var segs = clean.split(/[，,、；;：:（）()]/).map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length >= 3 && s.length <= 80 && !JD_HEADING.test(s); });
+    var strong = segs.filter(function (s) { return REQ_SIGNAL.test(s); });
+    return (strong.length ? strong : segs).slice(0, 2);
   }
 
   var mockResponders = {
@@ -311,26 +332,29 @@
       var semantic = Math.max(25, Math.min(92, Math.round(30 + overlap * 65)));
       var relevance = Math.max(25, Math.min(92, Math.round(26 + overlap * 50 + Math.min(exps.length, 6) * 3)));
       var quant = quantScore(resume);
-      var missingOut = missing.slice(0, 8);
-      // 关键词太少时，用 JD 要求里简历确实没有的短语补足，保证建议可用
-      if (missingOut.length < 3) {
+      var missingOut = uniq(missing.slice(0, 8));
+      // 词表没覆盖到时，从 JD 明确要求里取完整短语补足，不截断、不拿章节标题凑数
+      if (missingOut.length < 4) {
         reqs.forEach(function (r) {
-          if (missingOut.length >= 5) return;
-          var phrase = short(r.replace(/[，。、（）()：:]/g, ''), 8);
-          if (phrase.length >= 3 && !inText(resume, phrase) && missingOut.indexOf(phrase) === -1) missingOut.push(phrase);
+          if (missingOut.length >= 6) return;
+          phraseFromRequirement(r).forEach(function (phrase) {
+            if (!inText(resume, phrase) && missingOut.indexOf(phrase) === -1) missingOut.push(phrase);
+          });
         });
       }
-      return {
-        dimensions: [
-          { name: '硬技能关键词覆盖率', score: cover, evidence: 'JD 关键词命中 ' + hit.length + '/' + keys.length + '（' + (short(hit.join('、'), 46) || '无') + '）' },
-          { name: '语义相似度', score: semantic, evidence: '经历描述与 JD 关键词的重合度约 ' + Math.round(overlap * 100) + '%' },
-          { name: '经历相关性', score: relevance, evidence: '简历提取到 ' + exps.length + ' 条经历，其中与 JD 要求相关的表述约 ' + Math.round(overlap * 100) + '%' },
-          { name: '量化成果', score: quant.score, evidence: '简历中含 ' + quant.count + ' 处数字/百分比表述' + (quant.count < 4 ? '，量化偏少' : '') }
-        ],
-        missingKeywords: missingOut,
-        summary: '简历命中「' + (short(hit.join('、'), 40) || '较少') + '」，但缺少「' +
-          (short(missingOut.slice(0, 3).join('、'), 40) || '部分') + '」等 JD 明确要求；建议先补齐可迁移的能力证据。'
-      };
+      missingOut = uniq(missingOut).slice(0, 8);
+      var dims = [
+        { name: '硬技能关键词覆盖率', score: cover, evidence: 'JD 关键词命中 ' + hit.length + '/' + keys.length + '（' + (short(hit.join('、'), 46) || '无') + '）' },
+        { name: '语义相似度', score: semantic, evidence: '经历描述与 JD 关键词的重合度约 ' + Math.round(overlap * 100) + '%' },
+        { name: '经历相关性', score: relevance, evidence: '简历提取到 ' + exps.length + ' 条经历，其中与 JD 要求相关的表述约 ' + Math.round(overlap * 100) + '%' },
+        { name: '量化成果', score: quant.score, evidence: '简历中含 ' + quant.count + ' 处数字/百分比表述' + (quant.count < 4 ? '，量化偏少' : '') }
+      ];
+      var total = Math.round(dims[0].score * 0.4 + dims[1].score * 0.3 + dims[2].score * 0.2 + dims[3].score * 0.1);
+      // 一句话总评：只说通过与否和缺口数量，不再罗列被截断的关键词
+      var summary = 'ATS 匹配分 ' + total + '，' + (total >= 60 ? '已达到通过线' : '低于 60 分通过线') +
+        '；命中 ' + hit.length + '/' + keys.length + ' 项关键要求，仍有 ' + missingOut.length +
+        ' 项能力证据未在简历中体现，建议优先补齐可迁移的能力证据。';
+      return { dimensions: dims, missingKeywords: missingOut, summary: summary };
     },
     advice: function (ctx) {
       var s = ctx.score || {};
@@ -369,12 +393,7 @@
       var reqs = extractRequirements(jd);
       var keys = jdKeywords(jd);
       var duties = reqs.slice(0, 4);
-      var correct = keys[0] || (reqs[0] ? short(reqs[0], 12) : '岗位核心能力');
-      var opts = [correct];
-      QUIZ_DISTRACTORS.forEach(function (d) {
-        if (opts.length < 4 && !inText(jd, d)) opts.push(d);
-      });
-      while (opts.length < 3) opts.push('与目标岗位无关的技能');
+      var focus = keys.slice(0, 2).join('、') || (reqs[0] ? short(reqs[0], 24) : '岗位核心职责');
       return {
         content: [
           '【公司与岗位定位】你面试的是「' + company + '」的「' + role + '」。下面这份说明基于你提供的 JD 和已获取的公开资料，不套用通用岗位模板。',
@@ -398,12 +417,8 @@
           '',
           '【面试常见考察点】一是围绕上面职责问「你具体做过什么」；二是针对能力关键词问「你怎么证明」；三是问你为什么选择「' + company + '」。宝洁八大问中的「说服他人」「团队冲突」「失败复盘」几乎必考，建议提前准备可复用的母题。'
         ].join('\n'),
-        quiz: {
-          question: '下面哪一项是这份 JD 明确要求的能力或关键词？',
-          options: opts,
-          correctIndex: 0,
-          explanation: '「' + correct + '」出现在你提供的 JD 里；其他选项与该岗位描述无关。'
-        }
+        probe: '你面试的是「' + company + '」的「' + role + '」。请把这份 JD 归纳成最核心的两项考察点（涉及「' + focus +
+          '」），说明你为什么这样判断，再用你简历里的一段真实经历证明其中一项，并说清还缺什么证据。按面试要求用 2 分钟作答。'
       };
     },
     questions: function (ctx) {
@@ -411,20 +426,25 @@
       var exps = (ctx.parse && ctx.parse.experiences) || [];
       var keys = jdKeywords(ctx.jd);
       var role = roleOf(ctx.jd);
-      var e0 = exps[0] || role;
+      var e0 = exps[0] || ('一段与「' + role + '」相关的真实经历');
       var e1 = exps[1] || e0;
       var focus = keys[0] || '岗位的核心要求';
+      function detail(exp) {
+        var parts = String(exp || '').split('：');
+        if (parts.length === 1) return short(exp, 180);
+        return parts[0] + '，你做过：' + short(parts.slice(1).join('：'), 180);
+      }
       return {
         questions: [
           {
             type: 'JD定制题',
-            title: '你的简历里写到「' + short(e0, 46) + '」。请讲一次完整的过程：当时的背景是什么，你具体做了哪几件事，最后结果如何？',
-            hint: '用 STAR 结构，把「我做了什么」和「团队做了什么」分开，并主动联系 JD 中的「' + focus + '」。'
+            title: '你在「' + detail(e0) + '」。请按背景—任务—行动—结果完整讲一遍：当时要解决什么问题，你具体做了哪几件事，最终结果如何，其中哪几步是你独立负责的？',
+            hint: '必须落到具体动作和数字；把「我做了什么」和「团队做了什么」分开，并主动联系 JD 中的「' + focus + '」。'
           },
           {
             type: 'JD定制题',
-            title: '你还提到「' + short(e1, 46) + '」。如果把这段经验迁移到「' + role + '」，你会怎么调整做法？',
-            hint: '说清哪些方法可复用、哪些因为岗位场景不同必须改，最好举一个具体动作。'
+            title: '你还做过「' + detail(e1) + '」。如果把这段经验迁移到「' + role + '」，哪些方法可以直接复用、哪些做法必须调整？请举一个具体动作说明。',
+            hint: '说清迁移的边界和原因，不要只说「能力通用」；结合 JD 里的「' + focus + '」解释。'
           },
           {
             type: '宝洁八大问',

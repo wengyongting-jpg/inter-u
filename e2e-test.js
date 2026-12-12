@@ -169,14 +169,18 @@ async function runMaterialChecks() {
   q('#resume-text').dispatchEvent(new w.Event('input', { bubbles: true }));
   q('#company-name').value = '星澜数据';
   q('#company-name').dispatchEvent(new w.Event('input', { bubbles: true }));
-  q('#btn-analyze').click();
-  await wait(1600);
-  const exp = q('#experiences-list').textContent;
+  const parsedCustom = await w.InterUData.mock.call('parse', {
+    jd: q('#jd-text').value, resume: customResume
+  });
+  const exp = parsedCustom.experiences.join('\n');
   check('解析结果来自自定义简历', exp.includes('星图电商') && exp.includes('SQL'));
   check('解析结果不再出现样例经历', !exp.includes('在线教育公司') && !exp.includes('课程预约') && !exp.includes('张同学'));
   check('经历不含姓名与联系方式', !exp.includes('李明') && !exp.includes('13900001111') &&
     !exp.includes('liming@example.com') && !exp.includes('微信号'));
   check('经历不含教育与技能行', !exp.includes('统计学 硕士') && !exp.includes('SQL、Python、Tableau'));
+  check('经历保留整段动作与结果', /星图电商[^\n]*：/.test(exp) && exp.includes('转化率提升 9%'));
+  q('#btn-analyze').click();
+  await wait(1600);
   check('解析来源不再标为样例', !q('#data-source').textContent.includes('内置样例简历'));
   q('#btn-to-score').click();
   await wait(900);
@@ -189,6 +193,54 @@ async function runMaterialChecks() {
   check('面试题基于自定义经历', q('#q-title').textContent.includes('星图电商') || q('#q-title').textContent.includes('数据分析师'),
     q('#q-title').textContent.slice(0, 60));
   check('面试题不含样例专有内容', !q('#q-title').textContent.includes('课程预约'));
+
+  // 9) 英文简历：按整段公司/项目 + 动作 + 结果识别，不把章节标题或个人信息当经历
+  const enResume = [
+    'John Smith',
+    'john.smith@example.com | +1 415 555 0199',
+    'Education',
+    'University of X, Master of Science in Information Systems, 2023',
+    'Professional Experience',
+    'Product Manager Intern, Acme Technologies | Jun 2024 - Aug 2024',
+    'Responsibilities:',
+    '- Conducted 15 customer interviews to identify onboarding pain points;',
+    '- Designed prototype in Figma and collaborated with 3 engineers to launch the module;',
+    '- Analyzed funnel data in SQL and improved activation rate by 18%.',
+    'Skills: SQL, Figma, Python'
+  ].join('\n');
+  const enJd = w.InterUData.samples.jd;
+  const enParsed = await w.InterUData.mock.call('parse', { jd: enJd, resume: enResume });
+  const enExp = enParsed.experiences.join('\n');
+  check('英文简历整段识别经历', enExp.includes('Acme Technologies') && enExp.includes('customer interviews') &&
+    enExp.includes('18%'), enExp.slice(0, 100));
+  check('英文简历排除个人信息与章节标题', !enExp.includes('john.smith') && !enExp.includes('University of X') &&
+    !enExp.includes('Responsibilities') && !enExp.includes('Skills:'));
+  const enQ = await w.InterUData.mock.call('questions', { jd: enJd, parse: enParsed, company: 'Acme' });
+  check('面试题引用完整经历而非章节标题', enQ.questions[0].title.includes('Acme Technologies') &&
+    enQ.questions[0].title.includes('customer interviews') && !enQ.questions[0].title.includes('Responsibilities'));
+
+  // 10) 缺失关键词完整展示，不截断、不拿章节标题凑数
+  const headingJd = [
+    'Job Description', 'About the Team', 'Responsibilities',
+    '- Own product discovery and roadmap',
+    'Requirements',
+    '- 3+ years experience in SQL and data analysis',
+    '- Strong communication and cross-functional collaboration skills'
+  ].join('\n');
+  q('[data-step="1"]').click();
+  await wait(30);
+  q('[data-group="jd"] [data-tab="text"]').click();
+  q('#jd-text').value = headingJd;
+  q('#jd-text').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#resume-text').value = 'Experienced product manager with SQL and Excel.';
+  q('#resume-text').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#btn-analyze').click();
+  await wait(1500);
+  q('#btn-to-score').click();
+  await wait(80);
+  const missText = q('#missing-keywords').textContent;
+  check('缺失关键词完整展示不截断', missText.includes('Strong communication and cross-functional collaboration skills') &&
+    !missText.includes('…') && !missText.includes('Responsibilities'), missText.slice(0, 120));
 }
 
 // 独立 DOM：验证公司在线检索 → 公司画像 → 科普与企业认知题
@@ -256,6 +308,42 @@ async function runCompanyChecks() {
     q('#q-title').textContent.slice(0, 70));
 }
 
+// 独立 DOM：麦克风权限被拒绝时必须给出可操作的解决入口
+async function runVoiceErrorChecks() {
+  const dom4 = new JSDOM(html, {
+    runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true
+  });
+  const w = dom4.window, d = w.document;
+  w.scrollTo = () => {};
+  w.confirm = () => true;
+  if (!w.navigator.clipboard) w.navigator.clipboard = { writeText: () => Promise.resolve() };
+  try { Object.defineProperty(w, 'isSecureContext', { value: true, configurable: true }); } catch (e) {}
+  w.SpeechRecognition = function () {
+    this.start = function () { if (this.onerror) this.onerror({ error: 'not-allowed' }); };
+    this.stop = function () {};
+  };
+  ['providers.js', 'mock-data.js', 'app.js'].forEach((f) => {
+    w.eval(fs.readFileSync(path.join(__dirname, 'assets', f), 'utf8'));
+  });
+  d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  await wait(300);
+  const q = (s) => d.querySelector(s);
+  q('#btn-sample').click();
+  q('#btn-analyze').click();
+  await wait(1500);
+  q('#btn-to-score').click();
+  q('#btn-skip-advice').click();
+  q('[data-mode="familiar"]').click();
+  q('#btn-to-interview').click();
+  await wait(800);
+  q('#btn-voice').click();
+  await wait(30);
+  check('麦克风被拒给出解决步骤', q('#voice-help-title').textContent.includes('麦克风权限') &&
+    q('#voice-help-body').textContent.includes('网站设置') && !!q('#btn-voice-retry'));
+  q('#btn-voice-close').click();
+  check('语音帮助可关闭', q('#voice-help-modal').classList.contains('hidden'));
+}
+
 async function run() {
   await wait(400); // 等脚本加载 + init
 
@@ -275,10 +363,24 @@ async function run() {
   await wait(1600);
   check('进入阶段2', $('#view-2').classList.contains('active'));
   check('解析结果展示', !$('#parse-result').classList.contains('hidden'));
-  check('经历卡片生成', $('#experiences-list').children.length >= 3,
-    $('#experiences-list').children.length + ' 条');
-  check('岗位要求生成', $('#requirements-list').children.length >= 4,
-    $('#requirements-list').children.length + ' 条');
+  check('解析页只展示 ATS 通过率', $('#ats-preview').textContent.includes('ATS 通过率') &&
+    /\d+\s*\/\s*100/.test($('#ats-preview').textContent));
+  check('解析页不再铺开提取细节', !$('#experiences-list') && !$('#requirements-list'));
+  check('解析页可直接设置 API Key', !!$('#btn-inline-api') && !!$('#inline-api'));
+  $('#btn-inline-api').click();
+  check('就地配置面板打开', !$('#inline-api').classList.contains('hidden'));
+  $('#btn-inline-save').click();
+  await wait(30);
+  check('空 Key 阻止保存并给出提示', !$('#inline-api').classList.contains('hidden') &&
+    $('#toast').textContent.includes('API Key'));
+  $('#btn-inline-cancel').click();
+  check('就地配置可取消', $('#inline-api').classList.contains('hidden'));
+  const parsed = await window.InterUData.mock.call('parse', {
+    jd: $('#jd-text').value, resume: $('#resume-text').value
+  });
+  check('完整经历段被识别', parsed.experiences.length >= 3 && parsed.experiences.some((e) => e.includes('：')),
+    parsed.experiences.length + ' 段');
+  check('岗位要求生成', parsed.requirements.length >= 4, parsed.requirements.length + ' 条');
 
   // 3. ATS 判定
   $('#btn-to-score').click();
@@ -302,10 +404,15 @@ async function run() {
   await wait(900);
   check('科普内容生成', $('#briefing-content').textContent.length > 100);
   check('科普点名目标公司', $('#briefing-content').textContent.includes('云舟科技'));
-  check('快速检验题生成', $('#mini-quiz').children.length > 0);
-  $('.quiz-option').click();
-  await wait(20);
-  check('检验题反馈显示', !$('#quiz-feedback').classList.contains('hidden'));
+  check('简单选择题已移除', !$('#mini-quiz') && !$('.quiz-option'));
+  check('面试级岗位认知题生成', $('#mini-probe').textContent.includes('最核心的两项考察点') &&
+    !!$('#probe-answer'));
+  $('#probe-answer').value = '我认为这个岗位最核心的是需求调研与跨部门推动，因为 JD 明确要求访谈客户并协同研发落地；我在课程预约模块访谈过12位用户并推动上线，缺的是 B 端客户访谈经验。';
+  $('#probe-answer').dispatchEvent(new window.Event('input', { bubbles: true }));
+  check('认知题提交按钮激活', !$('#btn-probe-submit').disabled);
+  $('#btn-probe-submit').click();
+  await wait(900);
+  check('认知题按面试维度给反馈', $('#probe-feedback').textContent.includes('本题得分'));
 
   // 5. 模拟面试
   $('#btn-to-interview').click();
@@ -315,6 +422,11 @@ async function run() {
     $('#q-progress').textContent);
   check('题目类型标注', $('#q-type').textContent !== '加载中');
   check('语音输入按钮存在', !!$('#btn-voice'));
+  $('#btn-voice').click();
+  check('语音环境不支持时给出解决入口', !$('#voice-help-modal').classList.contains('hidden') &&
+    $('#voice-help-body').textContent.includes('Chrome') && !!$('#btn-voice-retry'));
+  $('#btn-voice-typing').click();
+  check('语音帮助可切换到键盘输入', $('#voice-help-modal').classList.contains('hidden'));
   const entQ = await window.InterUData.mock.call('questions', { company: '云舟科技' });
   check('企业认知题指向目标公司',
     entQ.questions.some((q) => q.type === '企业认知题' && q.title.includes('云舟科技')));
@@ -453,6 +565,7 @@ async function run() {
 
   await runMaterialChecks();
   await runCompanyChecks();
+  await runVoiceErrorChecks();
 
   const failed = results.filter((r) => !r.ok);
   console.log('\n总计 ' + results.length + ' 项，通过 ' + (results.length - failed.length) + ' 项，失败 ' + failed.length + ' 项');

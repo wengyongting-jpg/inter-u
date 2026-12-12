@@ -100,7 +100,7 @@
         parse: ['experiences', 'requirements'],
         score: ['dimensions', 'summary'],
         advice: ['items'],
-        briefing: ['content', 'quiz'],
+        briefing: ['content', 'probe'],
         questions: ['questions'],
         feedback: ['score', 'dimensions', 'improvements'],
         verify: ['risk', 'claims', 'summary'],
@@ -749,30 +749,76 @@
 
   function renderDataSource() {
     var engine = state.config.provider === 'mock'
-      ? '本地演示引擎（未接 API Key，启发式分析）'
-      : (P.labels[state.config.provider] || state.config.provider) + (state.config.model ? ' · ' + state.config.model : '');
+      ? '本地演示引擎 · 点击设置 API Key'
+      : (P.labels[state.config.provider] || state.config.provider) + (state.config.model ? ' · ' + state.config.model : '') + ' · 点击更换';
     var isSample = state.sources.resume.indexOf('样例') !== -1;
     $('#data-source').innerHTML =
       '<span class="ds-label">本次解析实际使用的材料</span>' +
       '<span><strong>简历</strong>：' + esc(state.sources.resume || '粘贴文本') + '（' + state.resume.length + ' 字）</span>' +
       '<span><strong>JD</strong>：' + esc(state.sources.jd || '粘贴文本') + '（' + state.jd.length + ' 字）</span>' +
-      '<span class="ds-engine">' + esc(engine) + '</span>' +
+      '<button type="button" class="ds-engine-btn" id="btn-inline-api">' + esc(engine) + '</button>' +
       (isSample ? '<span class="ds-warn">当前是内置样例；换成你自己的简历，下面的内容会随之变化</span>' : '');
-  }
-
-  function renderParseResult() {
-    $('#parse-loading').classList.add('hidden');
-    $('#parse-result').classList.remove('hidden');
-    renderDataSource();
-    $('#experiences-list').innerHTML = chips(state.parse.experiences);
-    $('#requirements-list').innerHTML = chips(state.parse.requirements);
-    $('#ats-summary').innerHTML = '<strong>解析完成。</strong>' + esc(state.score.summary || '');
   }
 
   function totalScore() {
     var dims = state.score.dimensions;
     var weights = [0.4, 0.3, 0.2, 0.1];
     return Math.round(dims.reduce(function (sum, d, i) { return sum + (Number(d.score) || 0) * weights[i]; }, 0));
+  }
+
+  function renderParseResult() {
+    $('#parse-loading').classList.add('hidden');
+    $('#parse-result').classList.remove('hidden');
+    renderDataSource();
+    var score = totalScore();
+    var pass = score >= 60;
+    $('#ats-preview').innerHTML =
+      '<div class="ats-big"><strong>' + score + '</strong><span>/ 100</span></div>' +
+      '<div class="ats-copy"><h3>ATS 通过率 <span class="' + (pass ? 'ats-pass' : 'ats-fail') + '">' +
+      (pass ? '达标（≥60）' : '未达标（<60）') + '</span></h3>' +
+      '<p>' + esc(state.score.summary || '') + '</p>' +
+      '<span class="ats-next">四维评分明细、缺失关键词与优化建议在下一步查看。</span></div>';
+    $('#ats-summary').innerHTML = '<strong>解析完成。</strong>' + (pass
+      ? '这份简历已通过基础 ATS 匹配线，可以继续准备面试。'
+      : '这份简历暂未通过基础 ATS 匹配线，建议先按下一步的优化建议修改。');
+  }
+
+  // 就地配置 API Key：解析页即可接入，保存后立刻用新模型重跑同一份材料
+  function openInlineApi() {
+    var box = $('#inline-api');
+    var p = state.config.provider === 'mock' ? 'deepseek' : state.config.provider;
+    $('#inline-provider').value = p;
+    $('#inline-api-key').value = state.config.apiKey || '';
+    $('#inline-model').value = state.config.model || '';
+    $('#inline-api-key').disabled = false;
+    $('#inline-model').placeholder = '如 ' + (P.defaults[p] || '模型名称');
+    box.classList.remove('hidden');
+    $('#inline-api-key').focus();
+  }
+
+  function bindInlineApi() {
+    $('#data-source').addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'btn-inline-api') openInlineApi();
+    });
+    $('#inline-provider').addEventListener('change', function () {
+      $('#inline-api-key').disabled = this.value === 'mock';
+      $('#inline-model').placeholder = '如 ' + (P.defaults[this.value] || '模型名称');
+    });
+    $('#btn-inline-cancel').addEventListener('click', function () {
+      $('#inline-api').classList.add('hidden');
+    });
+    $('#btn-inline-save').addEventListener('click', function () {
+      var p = $('#inline-provider').value;
+      var key = $('#inline-api-key').value.trim();
+      var model = $('#inline-model').value.trim();
+      if (p !== 'mock' && !key) { toast('请填写 API Key，或选择 Mock 演示模式'); return; }
+      state.config = { provider: p, model: model || (P.defaults[p] || ''), apiKey: p === 'mock' ? '' : key };
+      persist();
+      updateModelPill();
+      $('#inline-api').classList.add('hidden');
+      toast('已保存，正在用新模型重新解析…');
+      analyze();
+    });
   }
 
   // 四维雷达图：纯 SVG，无外部依赖
@@ -822,10 +868,12 @@
       box.innerHTML = '<div class="missing-empty">JD 中的关键要求均已在简历中体现，无需补充。</div>';
       return;
     }
-    box.innerHTML = keywords.map(function (k) {
-      return '<span class="missing-chip">' + esc(k) + '</span>';
-    }).join('') +
-      '<p class="missing-note">这些关键词来自 JD 的明确要求，但在简历中缺少对应表述。补充时必须有真实经历支撑，不要为了过 ATS 硬塞关键词。</p>';
+    // 完整展示缺口：关键词不允许截断，长短语自动换行
+    box.innerHTML = '<div class="missing-count">共 ' + keywords.length + ' 项待补齐</div>' +
+      keywords.map(function (k) {
+        return '<span class="missing-chip" title="' + esc(k) + '">' + esc(k) + '</span>';
+      }).join('') +
+      '<p class="missing-note">以上为 JD 中明确要求、简历里没有对应表述的完整关键词或短语。补充时必须有真实经历支撑，不要为了过 ATS 硬塞关键词。</p>';
   }
 
   // ---------- 阶段 3：匹配度判定 ----------
@@ -875,23 +923,40 @@
     }).join('');
     $('#briefing-content').innerHTML = html;
 
-    var q = state.briefing.quiz;
-    $('#mini-quiz').innerHTML = '<h4>快速检验：' + esc(q.question) + '</h4>' +
-      q.options.map(function (opt, i) {
-        return '<div class="quiz-option" data-i="' + i + '">' + String.fromCharCode(65 + i) + '. ' + esc(opt) + '</div>';
-      }).join('') + '<div class="quiz-feedback hidden" id="quiz-feedback"></div>';
-
-    $$('.quiz-option').forEach(function (el) {
-      el.addEventListener('click', function () {
-        var i = Number(el.getAttribute('data-i'));
-        $$('.quiz-option').forEach(function (o) { o.classList.remove('correct', 'wrong'); });
-        var correct = i === q.correctIndex;
-        el.classList.add(correct ? 'correct' : 'wrong');
-        if (!correct) $$('.quiz-option')[q.correctIndex].classList.add('correct');
-        var fb = $('#quiz-feedback');
-        fb.classList.remove('hidden');
-        fb.textContent = (correct ? '答对了。' : '再看一下。') + q.explanation;
-      });
+    var probe = state.briefing.probe || '结合目标公司的业务和这份 JD，说出你判断这个岗位最核心的两项考察点，并用你简历里的一段经历证明其中一项。';
+    $('#mini-probe').classList.remove('hidden');
+    $('#mini-probe').innerHTML =
+      '<div class="probe-kicker">面试级岗位认知题 · 开放式作答</div>' +
+      '<div class="probe-question">' + esc(probe) + '</div>' +
+      '<div class="probe-hint">不使用选择题。请像真实面试一样，用 2 分钟按「观点—依据—我的证据」作答；提交后按面试评分维度给出反馈。</div>' +
+      '<textarea id="probe-answer" placeholder="先说你对岗位考察点的判断，再结合 JD / 公司资料说明依据，最后落到你自己的一段经历……"></textarea>' +
+      '<div class="probe-actions"><button class="btn btn-primary" id="btn-probe-submit" type="button" disabled>提交作答并评分</button></div>' +
+      '<div class="probe-feedback hidden" id="probe-feedback"></div>';
+    $('#probe-answer').addEventListener('input', function () {
+      $('#btn-probe-submit').disabled = this.value.trim().length < 10;
+    });
+    $('#btn-probe-submit').addEventListener('click', function () {
+      var answer = $('#probe-answer').value.trim();
+      if (answer.length < 10) return;
+      var btn = this;
+      btn.disabled = true;
+      btn.textContent = '评估中…';
+      var fb = $('#probe-feedback');
+      fb.classList.remove('hidden');
+      fb.innerHTML = '正在按面试评分维度评估你的回答…';
+      callTask('feedback', { question: probe, answer: answer })
+        .then(function (f) {
+          var first = (f.improvements && f.improvements[0]) || '注意把观点落到具体证据上。';
+          fb.innerHTML = '<strong>本题得分：' + (Number(f.score) || 0) + '</strong><p>' + esc(first) + '</p>' +
+            '<p class="hint">这只是认知题的预演反馈；正式模拟面试会继续追问你回答里的细节。</p>';
+          btn.disabled = false;
+          btn.textContent = '重新作答并评分';
+        })
+        .catch(function (e) {
+          fb.innerHTML = '评估失败：' + esc(e.message);
+          btn.disabled = false;
+          btn.textContent = '提交作答并评分';
+        });
     });
   }
 
@@ -1223,46 +1288,153 @@
     setVoiceUI(false);
   }
 
+  var voiceIssue = null;
+
+  function voiceProblem() {
+    if (!SpeechRecognition) return { key: 'unsupported' };
+    if (window.isSecureContext === false) return { key: 'insecure' };
+    return voiceIssue;
+  }
+
+  var VOICE_HELP = {
+    unsupported: {
+      title: '当前浏览器不支持语音输入',
+      sub: '这不是你的操作问题，按下面任一方式处理后即可使用',
+      alert: '浏览器没有提供 Web Speech 语音识别接口。',
+      steps: [
+        '改用最新版 <strong>Chrome 或 Edge</strong> 打开本页（Safari / Firefox 的中文连续识别支持不稳定）。',
+        '确认地址是 <code>https://</code>；本地打开请用 <code>http://localhost</code>，不要用 <code>file://</code>。',
+        '更新浏览器后刷新页面，再点「重试语音」；不方便换浏览器时直接点「改用键盘输入」。'
+      ]
+    },
+    insecure: {
+      title: '当前页面不是安全上下文',
+      sub: '浏览器只在 HTTPS 或 localhost 下开放麦克风',
+      alert: '检测到页面并非 https / localhost，语音识别被浏览器拦截。',
+      steps: [
+        '在线使用时确认地址以 <code>https://</code> 开头（GitHub Pages 与 WorkBuddy 链接都是 HTTPS）。',
+        '本地开发请用 <code>http://localhost</code> 启动静态服务，不要双击打开本地 html 文件。',
+        '改好地址后点「重试语音」，或直接用键盘作答。'
+      ]
+    },
+    denied: {
+      title: '麦克风权限被拒绝',
+      sub: '允许本页使用麦克风后即可继续',
+      alert: '浏览器拒绝了麦克风访问请求（not-allowed）。',
+      steps: [
+        '点击地址栏左侧的锁形图标 → 麦克风 → 改为「允许」，然后刷新页面。',
+        'Chrome / Edge：设置 → 隐私和安全 → 网站设置 → 麦克风 → 允许当前站点。',
+        'Windows：设置 → 隐私和安全性 → 麦克风 → 允许浏览器和设备访问麦克风。',
+        '确认系统没有把浏览器静音或禁用输入设备，再点「重试语音」。'
+      ]
+    },
+    hardware: {
+      title: '没有检测到可用的麦克风',
+      sub: '先让系统认到输入设备，再回来重试',
+      alert: '浏览器找不到录音设备（audio-capture）。',
+      steps: [
+        '插上麦克风 / 耳机，或在系统声音设置里启用内置麦克风。',
+        '确认没有别的程序独占麦克风（会议软件、录音软件）。',
+        '设备就绪后点「重试语音」，也可以先用键盘完成这次作答。'
+      ]
+    },
+    network: {
+      title: '语音识别服务暂时不可达',
+      sub: '浏览器的在线识别服务需要网络',
+      alert: '识别服务网络错误（network）。',
+      steps: [
+        '检查网络与代理设置，确认可以访问外网。',
+        '稍等几秒后点「重试语音」，或切换网络再试。',
+        '网络不方便时直接点「改用键盘输入」，不影响其他功能。'
+      ]
+    },
+    generic: {
+      title: '语音输入遇到问题',
+      sub: '按下面的顺序排查，通常一次就能解决',
+      alert: '语音识别未能启动。',
+      steps: [
+        '靠近麦克风，确认没有静音，再点「重试语音」。',
+        '换用最新版 Chrome / Edge，并通过 HTTPS 或 localhost 打开本页。',
+        '仍不行时点「改用键盘输入」，答案照常提交与评分。'
+      ]
+    }
+  };
+
+  function showVoiceHelp(issue) {
+    var info = VOICE_HELP[issue.key] || VOICE_HELP.generic;
+    $('#voice-help-title').textContent = info.title;
+    $('#voice-help-sub').textContent = info.sub;
+    $('#voice-help-body').innerHTML =
+      '<div class="voice-alert">' + esc(info.alert) + '</div>' +
+      '<h4>解决步骤</h4><ol>' + info.steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>';
+    $('#voice-help-modal').classList.remove('hidden');
+  }
+
+  function closeVoiceHelp() { $('#voice-help-modal').classList.add('hidden'); }
+
+  function startVoice() {
+    recognition = new SpeechRecognition();
+    recognition.lang = 'zh-CN';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    voiceBaseText = $('#answer-text').value;
+    var finalized = '';
+    recognition.onresult = function (event) {
+      var interim = '';
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var seg = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalized += seg;
+        else interim += seg;
+      }
+      $('#answer-text').value = voiceBaseText + (voiceBaseText ? ' ' : '') + finalized + interim;
+      $('#answer-text').dispatchEvent(new Event('input'));
+    };
+    recognition.onerror = function (e) {
+      setVoiceUI(false);
+      if (e.error === 'aborted') return;
+      var key = (e.error === 'not-allowed' || e.error === 'service-not-allowed') ? 'denied'
+        : e.error === 'audio-capture' ? 'hardware'
+          : e.error === 'network' ? 'network'
+            : e.error === 'no-speech' ? 'generic' : 'generic';
+      voiceIssue = { key: key };
+      showVoiceHelp(voiceIssue);
+    };
+    recognition.onend = function () { setVoiceUI(false); };
+    try {
+      // 某些浏览器会在 start() 内同步回调 onerror，先进入录音态再启动
+      voiceIssue = null;
+      setVoiceUI(true);
+      toast('正在聆听，再次点击停止');
+      recognition.start();
+    } catch (e) {
+      setVoiceUI(false);
+      voiceIssue = { key: 'generic' };
+      showVoiceHelp(voiceIssue);
+    }
+  }
+
   function bindVoice() {
     var btn = $('#btn-voice');
-    if (!SpeechRecognition) {
-      btn.disabled = true;
-      btn.title = '当前浏览器不支持语音输入，请使用 Chrome 或 Edge';
-      $('#voice-label').textContent = '语音不可用';
-      return;
-    }
+    btn.title = '语音输入：环境不支持时会给出解决步骤';
     btn.addEventListener('click', function () {
+      var problem = voiceProblem();
+      if (problem) { showVoiceHelp(problem); return; }
       if (voiceActive) { stopVoice(); return; }
-      recognition = new SpeechRecognition();
-      recognition.lang = 'zh-CN';
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      voiceBaseText = $('#answer-text').value;
-      var finalized = '';
-      recognition.onresult = function (event) {
-        var interim = '';
-        for (var i = event.resultIndex; i < event.results.length; i++) {
-          var seg = event.results[i][0].transcript;
-          if (event.results[i].isFinal) finalized += seg;
-          else interim += seg;
-        }
-        $('#answer-text').value = voiceBaseText + (voiceBaseText ? ' ' : '') + finalized + interim;
-        $('#answer-text').dispatchEvent(new Event('input'));
-      };
-      recognition.onerror = function (e) {
-        setVoiceUI(false);
-        if (e.error === 'not-allowed') toast('请允许浏览器使用麦克风权限');
-        else if (e.error !== 'aborted') toast('语音识别出错：' + e.error);
-      };
-      recognition.onend = function () { setVoiceUI(false); };
-      try {
-        recognition.start();
-        setVoiceUI(true);
-        toast('正在聆听，再次点击停止');
-      } catch (e) {
-        setVoiceUI(false);
-        toast('无法启动语音输入');
-      }
+      startVoice();
+    });
+    $('#btn-voice-close').addEventListener('click', closeVoiceHelp);
+    $('#voice-help-modal').addEventListener('click', function (e) {
+      if (e.target === this) closeVoiceHelp();
+    });
+    $('#btn-voice-typing').addEventListener('click', function () {
+      closeVoiceHelp();
+      stopVoice();
+      $('#answer-text').focus();
+      toast('已切换到键盘输入');
+    });
+    $('#btn-voice-retry').addEventListener('click', function () {
+      closeVoiceHelp();
+      setTimeout(function () { $('#btn-voice').click(); }, 30);
     });
   }
 
@@ -1316,7 +1488,8 @@
         $('#briefing-card').classList.remove('hidden');
         if (state.mode === 'unfamiliar') {
           $('#briefing-content').innerHTML = '<p>正在生成岗位科普…</p>';
-          $('#mini-quiz').innerHTML = '';
+          $('#mini-probe').classList.add('hidden');
+          $('#mini-probe').innerHTML = '';
           callTask('briefing', {
             jd: state.jd,
             company: state.company,
@@ -1328,7 +1501,8 @@
         } else {
           $('#briefing-content').innerHTML = '<p>你已了解岗位基础信息，将直接进入模拟面试。下方简要列出本次演练的考察范围。</p>' +
             '<h3>本次演练考察范围</h3><ul>' + state.parse.requirements.slice(0, 5).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
-          $('#mini-quiz').innerHTML = '';
+          $('#mini-probe').classList.add('hidden');
+          $('#mini-probe').innerHTML = '';
         }
       });
     });
@@ -1667,6 +1841,7 @@
     updateModelPill();
     bindInput();
     bindSettings();
+    bindInlineApi();
     bindFlow();
     refreshInputState();
   }
