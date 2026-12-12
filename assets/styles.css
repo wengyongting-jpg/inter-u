@@ -630,3 +630,21 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   .gap-layout { grid-template-columns: 1fr; }
   .weakspot-row { grid-template-columns: 1fr; }
 }
+
+/* 语言模式关卡 */
+#btn-lang { min-width: 40px; font-weight: 600; letter-spacing: .5px; }
+.language-gate { margin-bottom: 22px; }
+.lang-gate-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+.lang-gate-head h2 { font-size: 16px; font-weight: 600; }
+.lang-gate-head p { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.6; max-width: 640px; }
+.lang-current { flex: none; font-size: 11px; color: var(--primary); background: var(--primary-soft); padding: 5px 11px; border-radius: 999px; font-weight: 600; }
+.lang-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.lang-option { display: flex; flex-direction: column; gap: 5px; text-align: left; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; transition: border-color .15s, background .15s; }
+.lang-option:hover { border-color: var(--primary); }
+.lang-option.active { border-color: var(--primary); background: var(--primary-soft); }
+.lang-option strong { font-size: 14px; font-weight: 600; }
+.lang-option span { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+@media (max-width: 900px) {
+  .lang-grid { grid-template-columns: 1fr; }
+  .lang-gate-head { flex-direction: column; gap: 8px; }
+}

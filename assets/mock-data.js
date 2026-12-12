@@ -240,6 +240,12 @@
     }
     // 明确的结果句（提升 X / 降低 X / 增长 X）即使没带单位也算
     re = /(?:提升|提高|降低|减少|增长|缩短|增加|提升了|grew|increased|reduced|improved)\s*(\d+(?:\.\d+)?)(?!\d|\s*%|[年月日])/gi;
+    // 英文单位统一成中文说法，避免出现 15customer 这种半英半中的数字
+    var UNIT_ZH = { customer: '位客户', customers: '位客户', user: '位用户', users: '位用户' };
+    out = out.map(function (x) {
+      var m2 = x.match(/^(\d+(?:\.\d+)?)([A-Za-z]+)$/);
+      return m2 && UNIT_ZH[m2[2].toLowerCase()] ? m2[1] + UNIT_ZH[m2[2].toLowerCase()] : x;
+    });
     while ((m = re.exec(t)) !== null) {
       if (YEAR_ONLY.test(m[1])) continue;
       var token = m[1];
@@ -267,72 +273,142 @@
   var EXP_EDU = /(大学|学院|学校|专业|本科|硕士|博士|大专|gpa|cet|学历|学位|届|\b(university|college|bachelor|master|phd|gpa)\b)/i;
   var EXP_SKILL = /(熟练掌握|精通|熟悉|掌握|技能清单|熟练使用|熟练运用)/;
   var EXP_ACTION_CN = /(负责|参与|主导|设计|搭建|优化|推动|完成|开发|分析|运营|策划|执行|协助|管理|带领|统筹|实现|交付|梳理|调研|输出|跟进|落地|提升|降低|增长|减少|节约|支持|维护|测试|上线|迭代|复盘|协作|沟通|组织|制定|监控|定位|解决|担任|撰写|提炼|配置|访谈|推进)/;
-  var EXP_ACTION_EN = /\b(led|lead|managed|built|designed|developed|launched|improved|optimized|analyzed|conducted|collaborated|created|delivered|drove|implemented|increased|reduced|owned|partnered|researched|supported|assisted|coordinated|defined|executed|automated|mentored|spearheaded|tested|maintained|produced|wrote|presented|mapped|validated|interviewed|gathered|tracked|monitored|scoped|prioritized|translated|configured|integrated|scaled|responsible)\b/i;
+  var EXP_ACTION_EN = /\b(led|lead|managed|built|designed|developed|launched|improved|optimized|analyzed|conducted|collaborated|created|delivered|drove|implemented|increased|reduced|owned|partnered|researched|supported|assisted|coordinated|aligned|defined|executed|automated|mentored|spearheaded|tested|maintained|produced|wrote|presented|mapped|validated|interviewed|gathered|tracked|monitored|scoped|prioritized|prioritised|translated|turned|converted|configured|integrated|scaled|issued|responsible)\b/i;
   var EXP_ACTION = new RegExp('(' + EXP_ACTION_CN.source + ')|(' + EXP_ACTION_EN.source + ')', 'i');
-  var EXP_ORG = /(公司|集团|科技|有限|企业|工作室|实验室|中心|事业部|部门|项目|工程师|经理|分析师|设计师|产品经理|运营|研究员|开发|负责人|志愿者|社团|实习|inc\b|ltd\b|llc\b|corp\b|company|technologies|group|intern|manager|engineer|analyst|designer|product|operations|consultant|associate|lead)/i;
+  // 英文组织词必须带单词边界，否则 internal-control 里的 intern 会被误判成公司/实习行
+  var EXP_ORG = /(公司|集团|科技|有限|企业|工作室|实验室|中心|事业部|部门|项目|工程师|经理|分析师|设计师|产品经理|运营|研究员|开发|负责人|志愿者|社团|实习|\binc\b|\bltd\b|\bllc\b|\bcorp\b|\bcompany\b|\btechnologies\b|\bgroup\b|\bintern\b|\bmanager\b|\bengineer\b|\banalyst\b|\bdesigner\b|\bproduct\b|\boperations\b|\bconsultant\b|\bassociate\b|\blead\b)/i;
   var EXP_DATE = /(\d{4}[.\-\/年]\d{1,2}|\b(19|20)\d{2}\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:19|20)\d{2}|\b(?:19|20)\d{2}\s*(?:[-–—]|to)\s*(?:present|now|(?:19|20)\d{2}))/i;
   var EXP_RESULT = /(提升|降低|增长|完成|上线|交付|增加|减少|节约|\d+\s*%|\b(increased|reduced|improved|grew|saved|launched|delivered)\b)/i;
 
-  // 英文经历转成可理解的中文概括；未覆盖的专有名词保留原文，不硬编造
-  var EN_PHRASES = [
-    [/\bcustomer interviews\b/gi, '客户访谈（customer interviews）'],
-    [/\bonboarding pain points\b/gi, '新用户引导痛点'],
-    [/\bfunnel data\b/gi, '漏斗数据'],
-    [/\bactivation rate\b/gi, '激活率（activation rate）'],
-    [/\baccounting standards\b/gi, '会计准则（accounting standards）'],
-    [/\binternal-control requirements\b/gi, '内控要求（internal-control requirements）'],
-    [/\bstakeholders\b/gi, '相关方（stakeholders）'],
-    [/\btracking log\b/gi, '跟踪台账'],
-    [/\bexception distribution\b/gi, '异常分布'],
-    [/\brecognition accuracy\b/gi, '识别准确率'],
-    [/\bregional finance\b/gi, '区域财务'],
-    [/\bacross time zones\b/gi, '跨时区'],
-    [/\bperiodic reports?\b/gi, '定期报告'],
-    [/\bto identify\b/gi, '以识别'],
-    [/\bidentify\b/gi, '识别'],
-    [/\bpain points\b/gi, '痛点'],
-    [/\bAligned\b/gi, '对齐了'],
-    [/\bproduct discovery\b/gi, '产品探索'],
-    [/\broadmap\b/gi, '产品路线图'],
-    [/\bprototype\b/gi, '原型'],
-    [/\bengineers\b/gi, '名工程师'],
-    [/\bthe module\b/gi, '该模块'],
-    [/\bconducted\b/gi, '开展了'],
-    [/\binterviewed\b/gi, '访谈了'],
-    [/\bdesigned\b/gi, '设计了'],
-    [/\bdeveloped\b/gi, '开发了'],
-    [/\bbuilt\b/gi, '搭建了'],
-    [/\blaunched\b/gi, '上线了'],
-    [/\bimproved\b/gi, '提升了'],
-    [/\boptimized\b/gi, '优化了'],
-    [/\banalyzed\b/gi, '分析了'],
-    [/\bmaintained\b/gi, '维护了'],
-    [/\bissued\b/gi, '输出了'],
-    [/\bcollaborated with\b/gi, '与'],
-    [/\bpartnered with\b/gi, '与'],
-    [/\bto launch\b/gi, '共同推进上线'],
-    [/\bin Figma\b/gi, '用 Figma'],
-    [/\bin SQL\b/gi, '用 SQL'],
+  // 语言一致的「经历概括」：先把动作行理解成语义骨架，再用单一语言重新成句。
+  // 旧的逐词半翻译会把 turned / and / of / product 等英文碎片留在中文句子里，已彻底弃用。
+  var ACTION_CONCEPTS = [
+    { re: /\b(conducted|interviewed|researched|gathered)\b|访谈|调研|走访/i, zh: '开展了调研与访谈', en: 'ran discovery interviews and research' },
+    { re: /\b(designed|prototyped|scoped|defined)\b|设计|原型|梳理/i, zh: '设计了方案与流程', en: 'designed the solution and workflow' },
+    { re: /\b(built|developed|implemented|automated|integrated|configured)\b|搭建|开发|实现|配置/i, zh: '搭建了相关模块', en: 'built the relevant module' },
+    { re: /\b(analyzed|validated|tested|monitored|tracked)\b|分析|监控|定位|核对/i, zh: '分析了相关数据', en: 'analysed the relevant data' },
+    { re: /\b(optimized|improved|increased|reduced|scaled)\b|优化|提升|降低|迭代/i, zh: '优化了现有方案', en: 'improved the existing solution' },
+    { re: /\b(launched|delivered|shipped|produced|issued|wrote|presented)\b|上线|交付|输出|撰写/i, zh: '交付并输出了成果', en: 'delivered and documented the output' },
+    { re: /\b(turned|translated|converted|mapped)\b|转化|转译|拆解/i, zh: '把要求转化成可执行的方案', en: 'translated requirements into an executable solution' },
+    { re: /\b(collaborated|partnered|coordinated|aligned|mentored)\b|协作|对齐|协同|跨部门/i, zh: '推动了跨方协作', en: 'coordinated across teams' },
+    { re: /\b(maintained|supported|assisted|owned|managed|led|lead|spearheaded|drove|prioritized|translated|mapped)\b|维护|支持|负责|主导|带领|统筹|推动|排序/i,
+      zh: '牵头推进相关工作', en: 'led the workstream' }
+  ];
+  // 有实际信息量的名词概念：中文模式只取中文译名，英文模式保留英文原短语
+  var TERMS = [
+    [/\baccounting standards\b/gi, '会计准则', 'accounting standards'],
+    [/\binternal-control requirements\b/gi, '内控要求', 'internal-control requirements'],
+    [/\bbusiness rules\b/gi, '业务规则', 'business rules'],
+    [/\bprompt and model iteration\b/gi, '提示词与模型迭代', 'prompt and model iteration'],
+    [/\bcustomer interviews\b/gi, '客户访谈', 'customer interviews'],
+    [/\bonboarding pain points\b/gi, '新用户引导痛点', 'onboarding pain points'],
+    [/\bfunnel data\b/gi, '漏斗数据', 'funnel data'],
+    [/\bactivation rate\b/gi, '激活率', 'activation rate'],
+    [/\bstakeholders\b/gi, '相关方', 'stakeholders'],
+    [/\btracking log\b/gi, '跟踪台账', 'tracking log'],
+    [/\bexception distribution\b/gi, '异常分布', 'exception distribution'],
+    [/\brecognition accuracy\b/gi, '识别准确率', 'recognition accuracy'],
+    [/\bperiodic (?:evaluation )?reports?\b/gi, '定期评估报告', 'periodic evaluation reports'],
+    [/\biteration prioritisation\b|\biteration prioritization\b/gi, '迭代优先级', 'iteration prioritisation'],
+    [/\bregional finance\b/gi, '区域财务', 'regional finance'],
+    [/\bacross time zones\b/gi, '跨时区', 'across time zones'],
+    [/\bproduct discovery\b/gi, '产品探索', 'product discovery'],
+    [/\bprototype\b/gi, '原型', 'prototype'],
+    [/\broadmap\b/gi, '产品路线图', 'roadmap'],
+    [/\bengineers\b/gi, '工程师', 'engineers'],
+    [/\bpain points\b/gi, '痛点', 'pain points']
+  ];
+  var ROLE_TERMS = [
     [/\bProduct Manager Intern\b/gi, '产品经理实习'],
     [/\bProduct Manager\b/gi, '产品经理'],
-    [/\bData Analyst\b/gi, '数据分析师']
+    [/\bData Analyst\b/gi, '数据分析师'],
+    [/\bSoftware Engineer\b/gi, '软件工程师'],
+    [/\bIntern\b/gi, '实习'],
+    [/\bFinance\b/gi, '财务'],
+    [/\bMarketing\b/gi, '市场'],
+    [/\bOperations\b/gi, '运营'],
+    [/\bEngineer\b/gi, '工程师'],
+    [/\bManager\b/gi, '经理'],
+    [/\bProduct\b/gi, '产品'],
+    [/\bData\b/gi, '数据'],
+    [/\bAI\b/g, '智能']
   ];
-  function translateEn(text) {
-    var t = String(text || '');
-    EN_PHRASES.forEach(function (pair) { t = t.replace(pair[0], pair[1]); });
-    return t.replace(/\s{2,}/g, ' ').trim();
+  var TOOL_TERMS = /\b(SQL|Python|Figma|Axure|Excel|Tableau|PRD|BRD|API|RAG|LLM|Prompt|React|Vue|Java)\b/g;
+
+  function conceptsOf(line, lang) {
+    var out = [];
+    TERMS.forEach(function (t) {
+      if (out.length < 3 && t[0].test(line)) out.push(lang === 'en' ? t[2] : t[1]);
+      t[0].lastIndex = 0;
+    });
+    // 工具 / 专有名词两种语言都保留原文，它们是通用术语而非语种混杂
+    var m = String(line).match(TOOL_TERMS);
+    if (m) m.slice(0, 2).forEach(function (x) { if (out.indexOf(x) === -1 && out.length < 3) out.push(x); });
+    // 去掉被更长概念包含的短词，避免「新用户引导痛点、痛点」这类重复
+    return out.filter(function (c, i) {
+      return !out.some(function (o, j) { return j !== i && o.length > c.length && o.indexOf(c) !== -1; });
+    });
   }
-  // 把一组动作概括成「我做了什么；最终取得什么结果」，不复制长句、不截断
-  function summarizeActions(actions) {
+
+  // 英文模式里把中文量词换成英文说法，避免 12位 这种中英夹杂
+  var METRIC_UNITS = { '位': ' people', '人': ' people', '次': ' times', '倍': 'x',
+    '万': '0k', '千': 'k', '个': '', '天': ' days', '小时': ' hours', '分钟': ' minutes',
+    '条': ' items', '份': ' reports', '元': ' CNY', '个百分点': ' percentage points' };
+  function enMetric(m) {
+    return String(m).replace(/(\d+(?:\.\d+)?)(个百分点|位|人|次|倍|万|千|个|天|小时|分钟|条|份|元)/g,
+      function (_, num, unit) { return num + (METRIC_UNITS[unit] || ''); });
+  }
+
+  function describeAction(line, lang) {
+    var concept = null;
+    for (var i = 0; i < ACTION_CONCEPTS.length; i++) {
+      if (ACTION_CONCEPTS[i].re.test(String(line))) { concept = ACTION_CONCEPTS[i]; break; }
+    }
+    var phrase = concept ? (lang === 'en' ? concept.en : concept.zh)
+      : (lang === 'en' ? 'contributed to the workstream' : '参与了相关工作');
+    var concepts = conceptsOf(line, lang);
+    var metrics = meaningfulQuant(line).map(function (m) { return lang === 'en' ? enMetric(m) : m; });
+    var out = lang === 'en' ? 'I ' + phrase : '我' + phrase;
+    if (concepts.length) out += lang === 'en' ? ', covering ' + concepts.join(', ') : '，涉及' + concepts.join('、');
+    if (metrics.length) out += lang === 'en' ? ' (measured: ' + metrics.join(', ') + ')' : '（含' + metrics.join('、') + '的量化结果）';
+    return out;
+  }
+
+  // 公司 / 项目上下文：保留专有名词，中文模式把英文职位翻成中文，去掉日期等时间信息
+  function renderContext(text, lang) {
+    var MONTHS = '\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+    var t = String(text || '').replace(/\s*\|\s*/g, '，')
+      .replace(new RegExp(MONTHS + '\\s*(?:19|20)\\d{2}\\s*(?:[-–—]|to)\\s*(?:present|now|(?:19|20)\\d{2})', 'gi'), '')
+      .replace(new RegExp(MONTHS, 'gi'), '')
+      .replace(/\d{4}[.\-\/年]\d{1,2}\s*(?:[-–—]|至|到)\s*(?:\d{4}[.\-\/年]\d{1,2}|至今|present)/gi, '')
+      .replace(/\b(19|20)\d{2}\b/g, '')
+      .replace(/\s*[-–—]\s*/g, ' ')
+      .replace(/[,，]/g, '，')
+      .replace(/[，]{2,}/g, '，').replace(/^[，,、\s]+|[，,、\s.]+$/g, '').trim();
+    if (lang !== 'en') {
+      ROLE_TERMS.forEach(function (pair) { t = t.replace(pair[0], pair[1]); });
+      t = t.replace(/\s*,\s*/g, '，').replace(/，\s+/g, '，').replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2');
+    } else if (/[\u4e00-\u9fa5]/.test(t)) {
+      // 中文材料里的公司/职位名无法可靠音译，英文模式统一用英文泛指，不夹带中文
+      t = 'an earlier role or project';
+    }
+    return t || (lang === 'en' ? 'an earlier role or project' : '某段工作或项目经历');
+  }
+
+  // 把一组动作概括成一段通顺的单语叙述，不复制长句、不截断、不夹带另一种语言
+  function summarizeActions(actions, lang) {
     var doing = [], results = [];
     actions.forEach(function (action) {
-      var text = translateEn(action).replace(/^[-•*·\s]+/, '');
-      if (EXP_RESULT.test(text) || /\d+\s*%/.test(text)) results.push(text);
-      else doing.push(text);
+      var sentence = describeAction(action, lang);
+      if (EXP_RESULT.test(String(action)) || /\d+\s*%/.test(String(action))) results.push(sentence);
+      else doing.push(sentence);
     });
-    var body = doing.length ? '我' + doing.join('；') : '我参与了相关工作';
-    var tail = results.length ? '，最终' + results.join('；') : '';
-    return body + tail + '。';
+    var sep = lang === 'en' ? '; ' : '；';
+    var body = doing.length ? doing.join(sep) : (lang === 'en' ? 'I contributed to the workstream' : '我参与了相关工作');
+    var tail = results.length
+      ? (lang === 'en' ? '; As a result, ' + results.join('; ') : '，最终' + results.join('；'))
+      : '';
+    return body + tail + (lang === 'en' ? '.' : '。');
   }
 
   function isPersonalLine(text) {
@@ -342,16 +418,20 @@
   }
   function looksLikeContext(text) {
     if (text.length < 6 || text.length > 120) return false;
+    // 带日期的公司 / 职位行优先识别为抬头
     if (EXP_DATE.test(text) && EXP_ORG.test(text)) return true;
-    return EXP_ORG.test(text) && !EXP_ACTION.test(text) && !/[，,；;。]/.test(text) &&
+    // 由 7 个以上英文单词组成的句子是正文，不是公司/项目抬头
+    if (/[A-Za-z]/.test(text) && text.split(/\s+/).length > 6) return false;
+    return EXP_ORG.test(text) && !EXP_ACTION.test(text) && !/[，,；;。.]/.test(text) &&
       !/\d+\s*%/.test(text);
   }
-  function extractExperiences(resume) {
+  function extractExperiences(resume, lang) {
+    var mode = lang === 'en' ? 'en' : 'zh';
+    var sep = mode === 'en' ? ': ' : '：';
     var out = [], context = '', bucket = [];
     function flush() {
       if (context && bucket.length) {
-        var ctx = /[A-Za-z]{3}/.test(context) ? translateEn(context) : context;
-        out.push(ctx + '：' + summarizeActions(bucket));
+        out.push(renderContext(context, mode) + sep + summarizeActions(bucket, mode));
       }
       bucket = [];
     }
@@ -402,18 +482,19 @@
 
   // 演练范围：从 JD 要求里统计主题出现频次并结合本次低分维度排序，不是随机选题
   var THEME_RULES = [
-    { label: '需求调研与客户访谈', re: /需求调研|需求分析|用户访谈|客户访谈|访谈用户|收集需求|requirements?|user interview|customer interview|discovery|gather/i },
-    { label: '产品设计与原型交付', re: /产品设计|原型|PRD|BRD|Axure|Figma|交互设计|prototype|product design|wireframe/i },
-    { label: '数据分析与实验', re: /数据分析|SQL|Python|AB\s*实验|A\/B|漏斗|指标|报表|data analysis|experiment|funnel|metrics|tableau/i },
-    { label: '跨部门协作与推动', re: /跨部门|协作|沟通|推动|对齐|stakeholder|cross-functional|collaborat|communicat/i },
-    { label: '项目管理与优先级', re: /优先级|项目节奏|项目管理|路线图|排期|roadmap|prioriti|project management|timeline/i },
-    { label: '目标业务与行业理解', re: /企业服务|SaaS|To\s*B|B\s*端|C\s*端|电商|零售|直播|内容生态|业务流程|客户成功|livestream|e-?commerce|content|business/i },
-    { label: '技术实现与工具应用', re: /开发|接口|API|数据库|工程|Python|Excel|Tableau|Java|JavaScript|React|Vue|engineering|technical|integration/i }
+    { label: '需求调研与客户访谈', en: 'Discovery & user interviews', re: /需求调研|需求分析|用户访谈|客户访谈|访谈用户|收集需求|requirements?|user interview|customer interview|discovery|gather/i },
+    { label: '产品设计与原型交付', en: 'Product design & prototyping', re: /产品设计|原型|PRD|BRD|Axure|Figma|交互设计|prototype|product design|wireframe/i },
+    { label: '数据分析与实验', en: 'Data analysis & experiments', re: /数据分析|SQL|Python|AB\s*实验|A\/B|漏斗|指标|报表|data analysis|experiment|funnel|metrics|tableau/i },
+    { label: '跨部门协作与推动', en: 'Cross-functional collaboration', re: /跨部门|协作|沟通|推动|对齐|stakeholder|cross-functional|collaborat|communicat/i },
+    { label: '项目管理与优先级', en: 'Project management & prioritisation', re: /优先级|项目节奏|项目管理|路线图|排期|roadmap|prioriti|project management|timeline/i },
+    { label: '目标业务与行业理解', en: 'Business & industry understanding', re: /企业服务|SaaS|To\s*B|B\s*端|C\s*端|电商|零售|直播|内容生态|业务流程|客户成功|livestream|e-?commerce|content|business/i },
+    { label: '技术实现与工具应用', en: 'Technical implementation & tools', re: /开发|接口|API|数据库|工程|Python|Excel|Tableau|Java|JavaScript|React|Vue|engineering|technical|integration/i }
   ];
   function focusAreas(ctx) {
-    var jd = String(ctx.jd || '');
-    var reqs = ctx.requirements || [];
-    var score = ctx.score || {};
+    var en = ctx && ctx.lang === 'en';
+    var jd = String((ctx && ctx.jd) || '');
+    var reqs = (ctx && ctx.requirements) || [];
+    var score = (ctx && ctx.score) || {};
     var low = (score.dimensions || []).filter(function (d) { return Number(d.score) < 60; }).map(function (d) { return d.name; });
     var missing = score.missingKeywords || [];
     var ranked = THEME_RULES.map(function (rule) {
@@ -422,24 +503,36 @@
       var inMissing = missing.some(function (k) { return rule.re.test(k); });
       var weight = inReq * 3 + Math.min(matches.length, 6) + (inMissing ? 2 : 0);
       var why = [];
-      if (inReq) why.push('JD 中 ' + inReq + ' 条明确要求涉及');
-      else if (matches.length) why.push('JD 中出现 ' + matches.length + ' 次相关表述');
-      if (inMissing) why.push('简历缺少对应证据');
-      return { label: rule.label, weight: weight, basis: why.join('，') || '与岗位职责直接相关' };
+      if (inReq) why.push(en ? 'appears in ' + inReq + ' explicit JD requirement(s)' : 'JD 中 ' + inReq + ' 条明确要求涉及');
+      else if (matches.length) why.push(en ? 'mentioned ' + matches.length + ' time(s) in the JD' : 'JD 中出现 ' + matches.length + ' 次相关表述');
+      if (inMissing) why.push(en ? 'no matching evidence in the resume' : '简历缺少对应证据');
+      return {
+        label: en ? rule.en : rule.label,
+        weight: weight,
+        basis: why.join(en ? ', ' : '，') || (en ? 'directly tied to the role' : '与岗位职责直接相关')
+      };
     }).filter(function (x) { return x.weight > 0; })
       .sort(function (a, b) { return b.weight - a.weight; });
-    if (low.some(function (n) { return n.indexOf('量化') !== -1; })) {
-      ranked.push({ label: '结果量化与复盘', weight: 4, basis: '本次量化成果维度低于 60 分，面试会被追问结果口径' });
+    if (low.some(function (n) { return (en ? /quant|Quant/ : /量化/).test(n); })) {
+      ranked.push({
+        label: en ? 'Quantified results & review' : '结果量化与复盘',
+        weight: 4,
+        basis: en ? 'the quantified-results dimension scored under 60; expect follow-ups on the calculation' : '本次量化成果维度低于 60 分，面试会被追问结果口径'
+      });
       ranked.sort(function (a, b) { return b.weight - a.weight; });
     }
-    if (!ranked.length) ranked.push({ label: '岗位核心职责', weight: 1, basis: 'JD 未提供可分类的职责条目，请按岗位原文准备' });
+    if (!ranked.length) ranked.push({
+      label: en ? 'Core responsibilities of the role' : '岗位核心职责',
+      weight: 1,
+      basis: en ? 'no classifiable requirement lines; follow the JD wording' : 'JD 未提供可分类的职责条目，请按岗位原文准备'
+    });
     return ranked.slice(0, 5);
   }
 
   var mockResponders = {
     parse: function (ctx) {
       return {
-        experiences: extractExperiences(ctx.resume),
+        experiences: extractExperiences(ctx.resume, ctx.lang),
         requirements: extractRequirements(ctx.jd)
       };
     },
@@ -448,7 +541,7 @@
       var parse = ctx.parse || {};
       var keys = jdKeywords(jd);
       var reqs = parse.requirements || extractRequirements(jd);
-      var exps = parse.experiences || extractExperiences(resume);
+      var exps = parse.experiences || extractExperiences(resume, ctx.lang);
       if (!keys.length) {
         // JD 不在词表覆盖范围内时，从要求里取完整短语；绝不按固定字数截断
         keys = [];
@@ -484,7 +577,10 @@
       ];
       var total = Math.round(dims[0].score * 0.4 + dims[1].score * 0.3 + dims[2].score * 0.2 + dims[3].score * 0.1);
       // 一句话总评：只说通过与否和缺口数量，不再罗列被截断的关键词
-      var summary = 'ATS 匹配分 ' + total + '，' + (total >= 60 ? '已达到通过线' : '低于 60 分通过线') +
+      var verdict = total >= 85 ? '稳定高于 70 分通过线'
+        : total >= 70 ? '刚过 70 分通过线，分数小幅浮动就可能掉线'
+          : '低于 70 分通过线';
+      var summary = 'ATS 匹配分 ' + total + '，' + verdict +
         '；命中 ' + hit.length + '/' + keys.length + ' 项关键要求，仍有 ' + missingOut.length +
         ' 项能力证据未在简历中体现，建议优先补齐可迁移的能力证据。';
       return { dimensions: dims, missingKeywords: missingOut, summary: summary };
@@ -910,15 +1006,359 @@
     }
   };
 
+  // ---------- English engine ----------
+  // 与中文引擎结构完全对齐，但所有自然语言字段只用英文成句，不夹带中文。
+  var EN_DIM_NAMES = ['Hard-skill keyword coverage', 'Semantic similarity', 'Experience relevance', 'Quantified results'];
+  function enExps(ctx) {
+    return (ctx.parse && ctx.parse.experiences) || ctx.experiences ||
+      extractExperiences(ctx.resume || '', 'en');
+  }
+  function enExcerpt(exp) {
+    var s = String(exp || '');
+    var i = s.indexOf(': ');
+    var org = i >= 0 ? s.slice(0, i) : '';
+    var body = i >= 0 ? s.slice(i + 2) : s;
+    if (!/[.!?]$/.test(body)) body += '.';
+    return (org ? 'At ' + org + ', ' : '') + body;
+  }
+
+  var enResponders = {
+    parse: function (ctx) {
+      return { experiences: extractExperiences(ctx.resume, 'en'), requirements: extractRequirements(ctx.jd) };
+    },
+    score: function (ctx) {
+      var base = mockResponders.score(ctx);
+      var dims = base.dimensions.map(function (d, i) {
+        return {
+          name: EN_DIM_NAMES[i] || d.name,
+          score: d.score,
+          evidence: [
+            'Share of JD keywords found in the resume, scored from the actual keyword list.',
+            'Overlap between the summarised experience and the JD requirements.',
+            'How much of the extracted experience is relevant to this role.',
+            'Count of numbers with a real metric meaning; years are excluded.'
+          ][i] || d.evidence
+        };
+      });
+      var total = Math.round(dims[0].score * 0.4 + dims[1].score * 0.3 + dims[2].score * 0.2 + dims[3].score * 0.1);
+      var verdict = total >= 85 ? 'comfortably above the 70-point pass line'
+        : total >= 70 ? 'just above the 70-point pass line, so a small swing could drop it'
+          : 'below the 70-point pass line';
+      return {
+        dimensions: dims,
+        missingKeywords: base.missingKeywords,
+        summary: 'ATS score ' + total + ', ' + verdict + '. ' + (base.missingKeywords || []).length +
+          ' JD requirements still lack supporting evidence in the resume; add transferable proof first.'
+      };
+    },
+    advice: function (ctx) {
+      var s = ctx.score || {};
+      var items = (s.missingKeywords || []).slice(0, 4).map(function (k) {
+        return {
+          title: 'Resume does not evidence "' + k + '"',
+          detail: 'This is an explicit JD requirement with no matching wording in the uploaded resume. Both ATS and the interviewer will notice the gap.',
+          suggestion: 'Add one concrete action or result tied to "' + k + '" in a relevant experience; if you have not done it, explain transferable skills instead of stuffing keywords.'
+        };
+      });
+      ((s.dimensions || []).filter(function (d) { return Number(d.score) < 60; })).slice(0, 2).forEach(function (d) {
+        items.push({
+          title: d.name + ' is weak (' + d.score + ')',
+          detail: d.evidence || 'This dimension scored low in the current match.',
+          suggestion: 'Rewrite your most relevant experience using the JD wording and add concrete actions and results as evidence.'
+        });
+      });
+      while (items.length < 3) items.push({
+        title: 'Key experience lacks verifiable detail',
+        detail: 'The experience is described too generally, so the evidence chain breaks under follow-up questions.',
+        suggestion: 'Rewrite one key experience as Context - My task - My actions - Result, and state which steps you owned.'
+      });
+      return { items: items.slice(0, 5) };
+    },
+    briefing: function (ctx) {
+      var company = ctx.company || 'the target company';
+      var jd = ctx.jd || '';
+      var role = roleOf(jd);
+      var reqs = extractRequirements(jd).slice(0, 4);
+      var keys = jdKeywords(jd).slice(0, 8);
+      var research = ctx.companyResearch || {};
+      return {
+        content: [
+          '[Company and role] You are interviewing for ' + role + ' at ' + company + '. This brief is built from the JD you supplied and the public material retrieved, not a generic template.',
+          '',
+          '[Business and vision] ' + (research.status === 'found'
+            ? 'Public sources: ' + short(research.business, 180) + ' Vision: ' + short(research.vision, 130) + ' Source: ' + short(research.source, 70) + '.'
+            : 'No public material was found. Add an official company description before relying on this section; no business or vision will be invented here.'),
+          '',
+          '[Candidate traits this company favours] ' + (research.traits && research.traits.length
+            ? research.traits.map(function (t, i) { return (i + 1) + '. ' + t; }).join(' ')
+            : 'No public evidence yet. Derive these from the JD requirements and confirm with the careers page or interview reports.') +
+            ' (Inferred from public material and the JD, not an official statement.)',
+          '',
+          '[Core responsibilities] ' + (reqs.length ? reqs.map(function (d, i) { return (i + 1) + '. ' + d; }).join(' ') : 'The JD gives no explicit duty lines; follow the wording you pasted.'),
+          '',
+          '[Typical capability requirements] ' + (keys.length
+            ? 'The JD repeatedly asks for: ' + keys.join(', ') + '. Try to land each story on one or two of these.'
+            : 'Go back to the JD and list every requirement line as your preparation checklist.'),
+          '',
+          '[What interviews usually probe] First, "what did you actually do" against the duties above; second, "how do you prove" each capability keyword; third, why ' + company + '. Behavioural questions about persuading others, team conflict and failure reviews come up almost every time, so prepare reusable stories.'
+        ].join('\n'),
+        probe: 'You are interviewing for ' + role + ' at ' + company + '. Reduce this JD to the two most important things the interview will assess, explain the evidence for your judgement, then prove one of them with a real experience from your resume and name the evidence you still lack. Answer in about two minutes.'
+      };
+    },
+    questions: function (ctx) {
+      var company = ctx.company || 'the target company';
+      var exps = enExps(ctx);
+      var keys = jdKeywords(ctx.jd);
+      var role = roleOf(ctx.jd);
+      var e0 = exps[0] || ('a real experience relevant to ' + role);
+      var e1 = exps[1] || e0;
+      var focus = 'the core requirements of the JD';
+      var research = ctx.companyResearch || {};
+      return {
+        questions: [
+          {
+            type: 'JD-tailored', title: 'One experience on your resume reads: ' + enExcerpt(e0) +
+              ' Walk me through it using Context - Task - Action - Result: what problem were you solving, what exactly did you do, how did it end, and which steps did you personally own?',
+            hint: 'Land on concrete actions and results that carry a real metric; separate "what I did" from "what the team did" and connect it to ' + focus + '.'
+          },
+          {
+            type: 'JD-tailored', title: 'You also did: ' + enExcerpt(e1) +
+              ' If you transfer that experience into ' + role + ', which methods carry over and which must change? Give one concrete action as an example.',
+            hint: 'Explain the boundary and the reason, not just "the skills are transferable"; anchor it in ' + focus + '.'
+          },
+          {
+            type: 'Behavioural', title: 'Tell me about a time you persuaded your team or a cross-functional partner to accept your proposal. Why did they disagree, and what exactly did you do?',
+            hint: 'Make the conflict specific, then your actions, then the outcome; avoid generic claims that communication matters.'
+          },
+          {
+            type: 'Company knowledge', title: 'Why do you want to join ' + company + '? ' + (research.status === 'found'
+              ? 'Public sources describe it as "' + clauseText(research.business, 2) + '". Based on that business, explain your view of the market and what you can contribute.'
+              : 'Using the business information you can find, explain your view of its market and what you can contribute.'),
+            hint: 'Name the target company, connect its business to the JD duties, and verify your sources; inference is not an official statement.'
+          },
+          {
+            type: 'Pressure follow-up', title: 'Engineering says there is too much work to finish, while the business side promised a launch this month. How would you handle it?',
+            hint: 'Show a prioritisation framework and concrete communication actions, not just "I would coordinate".'
+          }
+        ]
+      };
+    },
+    feedback: function (ctx) {
+      var answer = ctx.answer || '';
+      var len = answer.length;
+      var base = Math.min(85, 45 + Math.floor(len / 12));
+      var hasNumber = meaningfulQuant(answer).length > 0;
+      var hasStar = /context|situation|task|action|result|at the time|then|finally|first|initially/i.test(answer);
+      return {
+        score: Math.max(30, base + (hasNumber ? 8 : 0) + (hasStar ? 6 : 0)),
+        dimensions: [
+          { name: 'Relevance', score: Math.max(35, base + 6) },
+          { name: 'STAR completeness', score: hasStar ? Math.min(90, base + 10) : Math.max(30, base - 12) },
+          { name: 'Quantified results', score: hasNumber ? Math.min(92, base + 14) : Math.max(25, base - 18) },
+          { name: 'Clarity of expression', score: Math.min(88, base + 4) }
+        ],
+        strengths: [
+          hasNumber ? 'You included concrete numbers, so the result is measurable.' : 'You covered the main aspects of the question without going off topic.',
+          'You drew on your own resume experience, which makes the answer credible.',
+          len > 120 ? 'Enough detail for the interviewer to follow your actions.' : 'Concise, without a long preamble.'
+        ],
+        improvements: [
+          hasStar ? 'The STAR structure is mostly there, but the Result section should clarify the boundary of your personal contribution.' : 'Structure the answer as Situation - Task - Action - Result, and separate "I did" from "the team did".',
+          hasNumber ? 'You have numbers; add a comparison baseline, e.g. from what value to what value.' : 'Add a measurable result such as conversion rate, efficiency gain or user scale.',
+          'Stay on the scenario in the question and actively transfer your methods into the target role; name what carries over instead of staying generic.'
+        ],
+        followup: 'If you could do it again, which single decision would you change, and why?'
+      };
+    },
+    suggest: function (ctx) {
+      var answer = ctx.answer || '';
+      var exps = enExps(ctx);
+      var first = String(exps[0] || '');
+      var i = first.indexOf(': ');
+      var org = i >= 0 ? first.slice(0, i) : '';
+      var body = (i >= 0 ? first.slice(i + 2) : first).replace(/\.$/, '');
+      var parts = body.split(';').map(function (p) { return p.trim(); }).filter(Boolean);
+      var a0 = (parts[0] || 'I owned the core part of this experience').replace(/^I /i, '');
+      var a1 = (parts[1] || '').replace(/^I /i, '');
+      var a2 = (parts[2] || '').replace(/^I /i, '');
+      var result = (parts[parts.length - 1] || 'the work was delivered and the method was reusable').replace(/^As a result,?\s*/i, '');
+      var quant = meaningfulQuant(exps.join(' ')).map(enMetric);
+      var star = [
+        { label: 'Context', text: (org ? 'I was at ' + org + '. ' : '') + 'The work centred on ' + a0 + '.' },
+        { label: 'Task', text: 'My task was to ' + a0 + (a1 ? ', while also moving ' + a1 + ' forward' : '') + '.' },
+        { label: 'Action', text: 'First I ' + a0 + (a1 ? '; then ' + a1 : '') + (a2 ? '; after that ' + a2 : '') + '.' },
+        { label: 'Result', text: 'As a result, ' + result + '. I personally owned ' + a0 + ', with the team covering the remaining steps.' }
+      ];
+      var reference = (org ? 'I was at ' + org + '. ' : '') + star[1].text + ' ' + star[2].text + ' ' + star[3].text;
+      var weakSpots = [];
+      if (answer.length > 0 && answer.length < 60) weakSpots.push({
+        original: clauseText(answer, 1),
+        problem: 'The answer is too short; without context and actions the interviewer cannot tell what you did.',
+        rewrite: 'Expand in four steps - Context, Task, What I did, Result - with at least one concrete action each.'
+      });
+      if (!meaningfulQuant(answer).length) weakSpots.push({
+        original: 'No result with a real metric in the answer',
+        problem: 'The impact is unmeasurable; years and bare small numbers do not count as results.',
+        rewrite: quant.length ? 'Add a real metric from your resume (e.g. ' + quant[0] + ') and explain how it was calculated.' : 'Add a real result number or concrete deliverable and explain the calculation.'
+      });
+      if (!/context|situation|at the time|task|then|action|finally|result|first/i.test(answer)) weakSpots.push({
+        original: 'The narrative does not distinguish the situation from your actions',
+        problem: 'Without a STAR structure the answer becomes a list of conclusions and your contribution gets lost.',
+        rewrite: 'Use "At the time... My task was... I did three things... In the end..." to connect the sentences.'
+      });
+      if (!weakSpots.length) weakSpots.push({
+        original: 'Complete answer, but the boundary of your contribution could be clearer',
+        problem: 'Mixing "I" and "we" invites tough follow-ups.',
+        rewrite: 'Separate what the team did from your own decisions, and state which single step you owned.'
+      });
+      return {
+        star: star,
+        reference: reference,
+        weakSpots: weakSpots.slice(0, 4),
+        note: 'This model answer is written from your real resume experience; adjust anything that does not match what you actually did rather than reading it verbatim.'
+      };
+    },
+    verify: function (ctx) {
+      var answer = ctx.answer || '', resume = ctx.resume || '';
+      var claims = [], seen = {};
+      var resumeTokens = meaningfulQuant(resume);
+      meaningfulQuant(answer).slice(0, 5).forEach(function (raw) {
+        var token = raw.trim().replace(/\s/g, '');
+        if (seen[token]) return;
+        seen[token] = 1;
+        var backed = resumeTokens.indexOf(token) !== -1;
+        claims.push({
+          text: 'Mentions the quantified result "' + token + '"',
+          status: backed ? 'supported' : 'unverifiable',
+          evidence: backed ? 'The same figure appears in the resume' : 'No matching figure found in the resume',
+          detail: backed ? 'The number is traceable; explain the calculation with confidence.' : 'If this is an estimate, explain the method; otherwise replace it with a real figure from your resume.'
+        });
+      });
+      [['led', 'led'], ['owned', 'owned'], ['drove', 'drove'], ['from scratch', 'from scratch'], ['single-handedly', 'single-handedly']]
+        .forEach(function (pair) {
+          if (answer.toLowerCase().indexOf(pair[0]) !== -1 && claims.length < 6) {
+            var backed = resume.toLowerCase().indexOf(pair[0]) !== -1;
+            var soft = /assisted|supported|contributed|participated/i.test(resume);
+            claims.push({
+              text: 'Describes your role as "' + pair[1] + '"',
+              status: backed ? 'supported' : (soft ? 'exaggerated' : 'unverifiable'),
+              evidence: backed ? 'The resume uses the same role wording' : (soft ? 'The resume only says assisted / supported' : 'The resume does not state that level of ownership'),
+              detail: backed ? 'Role wording matches the resume.' : 'Strong ownership claims get probed hard. If you were a contributor, say which single step you owned instead.'
+            });
+          }
+        });
+      if (!claims.length) claims.push({
+        text: 'No verifiable factual claims detected',
+        status: 'unverifiable', evidence: 'No numbers, dates or explicit role', detail: 'The answer is too general; add one project, one number or one concrete action.'
+      });
+      var risky = claims.filter(function (c) { return c.status !== 'supported'; }).length;
+      return {
+        risk: risky === 0 ? 'low' : risky <= 1 ? 'medium' : 'high',
+        claims: claims,
+        summary: risky === 0
+          ? 'Factual claims match the resume; you can safely go deeper into detail.'
+          : risky + ' claim(s) lack resume evidence; replace them with what you really did or prepare an explanation.'
+      };
+    },
+    followups: function (ctx) {
+      var q = ctx.question || '', a = ctx.answer || '';
+      var m = a.match(/[A-Za-z]{3,16}(?:\s+[A-Za-z]{3,16})?/) || a.match(/\d+(?:\.\d+)?%?/);
+      var focus = m ? m[0] : '';
+      var base = focus ? 'You mentioned "' + focus + '"; ' : 'In your answer, ';
+      var questions = /prioriti|engineering|launch/i.test(q)
+        ? [base + 'which options were actually on the table, and what criteria did you use to rank them?',
+           'If the engineering lead disagreed with your ranking, how would you persuade them? What evidence would you bring?',
+           'Looking back, where did that ranking go wrong, and what would you change next time?']
+        : /persuad|team|conflict/i.test(q)
+          ? [base + 'what exactly was their objection, and what was your first move?',
+             'What other path was available, and why did you rule it out?',
+             'Which parts belong to other people on the team, and where is your contribution boundary?']
+          : [base + 'can you give me one concrete detail about how that decision was made?',
+             'Was there another approach? Why did you exclude it?',
+             'If you did it again, which step would you change, and why?'];
+      var intents = ['Tests factual detail', 'Tests trade-offs and decisions', 'Tests review and contribution boundary'];
+      return { questions: questions.map(function (text, idx) { return { text: text, intent: intents[idx], level: idx + 1 }; }) };
+    },
+    report: function (ctx) {
+      var reviews = ctx.reviews || [], requirements = ctx.requirements || [];
+      var scores = reviews.map(function (r) { return Number(r.score) || 0; });
+      var avg = Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / (scores.length || 1));
+      var verifySummary = ctx.verifySummary || {};
+      var text = reviews.map(function (r) { return (r.improvements || []).join(' '); }).join(' ');
+      var gaps = [];
+      if (/quant|number|metric/i.test(text)) gaps.push('Results lack quantification, which weakens the answer');
+      if (/STAR|structure/i.test(text)) gaps.push('Loose narrative; the boundary between actions and results is unclear');
+      if (/role|scenario|transfer|migration/i.test(text)) gaps.push('Experience scenarios differ from the target role; transfer is poorly expressed');
+      if (!gaps.length) gaps.push('Detail under follow-up questions could be stronger');
+      var strengths = [];
+      if (reviews.some(function (r) { return meaningfulQuant(r.answer || '').length > 0; })) strengths.push('Uses metrics proactively to make results measurable');
+      if (reviews.some(function (r) { return (r.followupAvg || 0) >= 60; })) strengths.push('Holds the main facts under follow-up questioning');
+      if (verifySummary.risk === 'low') strengths.push('Answers consistent with the resume, no obvious over-claiming');
+      if (!strengths.length) strengths.push('Answers the questions fully without going off topic');
+      var coverage = requirements.map(function (req) {
+        var words = (String(req).match(/[A-Za-z]{3,}|[\u4e00-\u9fa5]{2,}/g) || []).slice(0, 8);
+        var hit = reviews.some(function (r) {
+          var t = ((r.question || '') + ' ' + (r.answer || '')).toLowerCase();
+          return words.some(function (w) { return t.indexOf(w.toLowerCase()) !== -1; });
+        });
+        return { requirement: req, covered: hit, evidence: hit ? 'Related wording appears in an answer; still needs concrete evidence' : 'Not covered in this session; prepare it before the interview' };
+      });
+      var actions = [];
+      if (gaps[0] && /quant/i.test(gaps[0])) actions.push({
+        priority: 'P0', title: 'Attach a number to every experience',
+        what: 'Prepare one measurable result per internship: conversion, efficiency, user scale or cost saving.',
+        how: 'Rewrite with Action - Metric - Before/after - Calculation, keep it on a card and scan it before answering. Use a explained estimate when exact data is unavailable.',
+        why: 'This was the recurring weak point across questions and the fastest way an interviewer tests credibility.'
+      });
+      if (gaps.some(function (g) { return /narrative|structure/i.test(g); })) actions.push({
+        priority: 'P0', title: 'Break your core stories into STAR',
+        what: 'Pick your three most-used stories and write Situation, Task, Action, Result.',
+        how: 'Keep each under 90 seconds; write "team did" and "I did" on separate lines and only speak your line.',
+        why: 'A loose structure hides your point and exposes unclear contribution under follow-ups.'
+      });
+      if (verifySummary.risk !== 'low') actions.push({
+        priority: 'P0', title: 'Remove claims with no resume evidence',
+        what: 'Fix every claim flagged as unverifiable or exaggerated in the consistency check.',
+        how: 'Replace each doubtful number with a real one or prepare the formula; downgrade strong ownership words to your actual level.',
+        why: 'Interviewers are highly sensitive to resume inflation; one mismatch undermines everything else.'
+      });
+      actions.push({
+        priority: 'P1', title: 'Translate your experience into the target role language',
+        what: 'Rephrase each experience using the JD keywords, starting with ' + (requirements[0] ? short(requirements[0], 40) : 'the core requirement') + '.',
+        how: 'Write an "original" and a "role-facing" version of one story, compare the wording, then answer "why the switch" in that language.',
+        why: 'Reusing the original wording makes you look like you do not understand this role.'
+      });
+      actions.push({
+        priority: 'P1', title: 'Prepare reusable behavioural stories',
+        what: 'Four real stories covering persuasion, team conflict, decisions under pressure and failure review.',
+        how: 'Write a 200-word core version of each, tag which question types it fits, and rehearse aloud three times with recordings.',
+        why: 'Behavioural questions are near-certain; improvising on the spot causes contradictions.'
+      });
+      actions.push({
+        priority: 'P2', title: 'Validate with a real interview',
+        what: 'After fixing the P0 items, test them in a real or mock interview.',
+        how: 'Log the questions and your answers immediately after, then compare with this report to see which changes actually worked.',
+        why: 'Simulated feedback is still inference; only a real interview validates the improvement.'
+      });
+      var headline = avg >= 75
+        ? 'Solid overall; next, make strengths repeatable and close the wording gap to this role.'
+        : avg >= 60
+          ? 'The fundamentals are there, but the same weaknesses recur across questions - fix the P0 items before interviewing.'
+          : 'Answers are clearly short of the role requirements; rewrite core stories against the P0 items before more practice.';
+      return { headline: headline, profile: { strengths: strengths, gaps: gaps.slice(0, 3) }, coverage: coverage, actions: actions };
+    }
+  };
+
   /**
    * Mock 调用：模拟网络延迟后，基于 ctx 里的真实材料返回结果
    */
   function call(task, ctx) {
-    var responder = mockResponders[task];
+    var c = ctx || {};
+    var responder = (c.lang === 'en' && enResponders[task]) ? enResponders[task] : mockResponders[task];
     if (!responder) return Promise.reject(new Error('未知的本地任务：' + task));
     var delay = 320 + Math.random() * 280;
     return new Promise(function (resolve) {
-      setTimeout(function () { resolve(responder(ctx || {})); }, delay);
+      setTimeout(function () { resolve(responder(c)); }, delay);
     });
   }
 

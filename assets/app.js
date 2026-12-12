@@ -19,6 +19,7 @@
     interviewStale: false,
     sources: { jd: '', resume: '' },
     config: { provider: 'mock', model: '', apiKey: '' },
+    lang: 'zh',
     parse: null,
     score: null,
     advice: null,
@@ -56,6 +57,7 @@
   function persist() {
     try {
       localStorage.setItem('interu.config', JSON.stringify(state.config));
+      localStorage.setItem('interu.lang', state.lang);
       localStorage.setItem('interu.theme', document.body.getAttribute('data-theme') || 'light');
     } catch (e) {}
   }
@@ -64,6 +66,8 @@
     try {
       var c = JSON.parse(localStorage.getItem('interu.config'));
       if (c && c.provider) state.config = c;
+      var l = localStorage.getItem('interu.lang');
+      if (l === 'en' || l === 'zh') state.lang = l;
       var t = localStorage.getItem('interu.theme');
       if (t) document.body.setAttribute('data-theme', t);
     } catch (e) {}
@@ -83,12 +87,303 @@
     $('#status-dot').className = 'status-dot ' + cls;
   }
 
+  // ---------- 语言模式：中文 / English ----------
+  // 静态界面文案用 [data-i18n] 标记，动态文案用 t() 取词；两种语言都不混排。
+  var I18N = {
+    'top.brand.sub': 'Interview practice assistant',
+    'top.sample': 'Load sample', 'top.settings': 'Settings',
+    'top.back': 'Previous step', 'top.theme': 'Toggle theme', 'top.model': 'Current model',
+    'side.label': 'Practice flow', 'side.privacy': 'Data stays in your browser; API keys never pass through a third-party server',
+    'step.1': 'Input materials', 'step.2': 'Analysis & match', 'step.3': 'Familiarity & briefing',
+    'step.4': 'Mock interview', 'step.5': 'Feedback & iteration',
+    'v1.title': 'Input materials', 'v1.sub': 'Paste a job description and your resume, or load the sample to try the full flow.',
+    'hero.eyebrow': 'INTER U · AI INTERVIEW PRACTICE',
+    'hero.title': 'Turn your experience into answers interviewers want to hear',
+    'hero.sub': 'Paste a JD and your resume. Inter U compares them requirement by requirement, simulates real follow-ups, checks whether your answers hold up, and gives you a report you can keep.',
+    'hero.p1': 'Explainable four-dimension match', 'hero.p2': 'Three-layer pressure follow-ups', 'hero.p3': 'Downloadable interview report',
+    'hero.cta': 'Load the sample and run the full flow',
+    'hero.hint': 'No API key needed · see the whole flow in about 30 seconds<br>For your own materials, paste them below or connect your model in Settings',
+    'hero.trust': 'Your materials and key stay in the browser; nothing is sent to a server',
+    'lang.title': 'Choose your practice language',
+    'lang.sub': 'Questions, experience summaries, briefings, advice, feedback and the report all follow this language. You can switch any time from the top bar.',
+    'lang.zh': '中文面试', 'lang.zh.sub': 'All generated content in Simplified Chinese',
+    'lang.en': 'English interview', 'lang.en.sub': 'All generated content in fluent English',
+    'lang.current': '当前语言：中文' ,
+    'jd.title': 'Job description', 'jd.sub': 'Paste the text, or paste a link and fetch it',
+    'jd.company': 'Target company', 'jd.company.hint': '(required — used for company questions and the briefing, so past employers are not mistaken for the target company)',
+    'jd.company.ph': 'e.g. ByteDance, Yunzhou Tech', 'jd.search': 'Search company online',
+    'jd.site.ph': 'Company website / about page (optional)', 'jd.fetch': 'Fetch',
+    'jd.info.ph': 'Optional: paste a company description. If filled, it takes priority; online search adds to it.',
+    'jd.research.hint': 'Searches business, vision and preferred candidate traits. Paste an official description if nothing is found. All requests originate in your browser.',
+    'jd.tab.text': 'Paste text', 'jd.tab.link': 'Job link',
+    'jd.text.ph': 'Paste the full job description here; more detail gives better results…',
+    'jd.link.ph': 'https://… job posting URL', 'jd.link.fetch': 'Fetch page text',
+    'jd.link.status': 'A successful fetch fills the "Paste text" tab',
+    'jd.link.hint': 'Most job sites block cross-origin reads. If fetching fails, copy the JD text into "Paste text". The URL itself is never parsed as JD content.',
+    'resume.title': 'Resume / LinkedIn', 'resume.sub': 'Paste your history or upload a resume file',
+    'resume.tab.text': 'Paste text', 'resume.tab.file': 'Upload file',
+    'resume.text.ph': 'Paste your resume or LinkedIn profile: internships, projects, skills…',
+    'resume.drop': 'Click to choose a resume file', 'resume.drop.sub': 'TXT / MD / PDF / DOCX, text extracted automatically',
+    'resume.file.hint': 'Plain text is read directly; PDF / DOCX are parsed locally in your browser and never uploaded. For scanned PDFs without a text layer, use "Paste text".',
+    'btn.analyze': 'Start analysis & matching',
+    'v2.title': 'Analysis & match', 'v2.sub': 'Extracting your experience and comparing it with the job requirements.',
+    'parse.loading.title': 'Analysing materials…', 'parse.loading.sub': 'Extracting experience and job keywords',
+    'inline.head': 'Connect your model API key', 'inline.sub': 'Saved keys immediately re-run the same materials; keys stay in this browser only',
+    'inline.key.ph': 'API Key (sk-…)', 'inline.model.ph': 'Model name (optional)',
+    'inline.save': 'Save & re-analyse', 'inline.cancel': 'Cancel',
+    'inline.hint': 'Requests go straight from your browser to the model provider. You can also change models in Settings.',
+    'ats.details': 'Expand four-dimension breakdown, radar chart and missing keywords',
+    'score.detail': 'Score breakdown', 'radar.title': 'Capability radar', 'radar.sub': 'Lower scores sit closer to the centre',
+    'missing.title': 'Missing keywords', 'missing.sub': 'Explicitly required by the JD but absent from the resume',
+    'advice.title': 'Resume improvement advice', 'advice.sub': 'These issues lower the ATS pass rate; fix them before practising',
+    'advice.copy': 'Copy advice', 'btn.back2': 'Back to materials', 'btn.to.mode': 'Interview preparation',
+    'v3.title': 'Familiarity & briefing', 'v3.sub': 'Tell us how well you know the role and company before deciding whether to warm up first.',
+    'insight.title': 'Target company at a glance', 'insight.sub': 'Online search + JD inference, with sources and confidence notes',
+    'mode.title': 'How well do you know this role and company?',
+    'mode.unfamiliar': 'Not at all', 'mode.unfamiliar.sub': 'Let the AI explain the role, company background and common assessment points first',
+    'mode.familiar': 'Somewhat familiar', 'mode.familiar.sub': 'Skip the briefing and go straight to the mock interview',
+    'briefing.title': 'Role & company briefing', 'briefing.sub': 'Build a baseline before practising',
+    'btn.back3': 'Choose again', 'btn.to.interview': 'Start mock interview',
+    'v4.title': 'Mock interview', 'v4.sub': 'Questions are generated from your resume and the JD, one at a time.',
+    'q.title.loading': 'Generating questions…', 'q.type.loading': 'Loading',
+    'answer.label': 'Your answer', 'voice.label': 'Voice input',
+    'answer.ph': 'Answer as you would in a real interview. A STAR structure helps: Situation, Task, Action, Result… You can also use the voice button above.',
+    'btn.back4': 'Previous step', 'btn.skip': 'Skip question', 'btn.submit': 'Submit answer',
+    'v5.title': 'Feedback & iteration', 'v5.sub': 'Dimension-by-dimension notes on your answer, with concrete next steps.',
+    'feedback.title': 'Question feedback',
+    'suggest.title': 'How the AI would answer', 'suggest.sub': 'Broken into Context / Task / Action / Result, plus one answer you can say out loud',
+    'verify.title': 'Answer vs resume check', 'verify.sub': 'Only verifiable facts: numbers, dates, companies and roles — not your wording',
+    'verify.checking': 'Checking',
+    'challenge.title': 'Layered follow-up pressure test', 'challenge.sub': 'Three increasingly probing questions to test whether your answer holds up',
+    'btn.back5': 'Previous: answer again', 'btn.restart': 'Restart', 'btn.tryagain': 'Answer again using the advice',
+    'btn.report': 'Generate full report', 'btn.next': 'Next question',
+    'report.title': 'Interview simulation report', 'report.sub': 'Question-by-question review and an actionable plan; download it or print to PDF.',
+    'btn.back.report': 'Back to results', 'btn.restart.report': 'Restart practice',
+    'btn.print': 'Print / save as PDF', 'btn.download': 'Download HTML report',
+    'settings.title': 'Model settings', 'settings.sub': 'Choose a model and enter your own API key (BYOK)',
+    'settings.main': 'Primary model', 'settings.mock.sub': 'Zero-cost demo',
+    'settings.deepseek.sub': 'OpenAI compatible', 'settings.openai.sub': 'GPT family', 'settings.claude.sub': 'Anthropic',
+    'settings.key': 'API Key', 'settings.key.ph': 'sk-… (not needed in Mock mode)',
+    'settings.model': 'Model name', 'settings.model.ph': 'e.g. deepseek-chat / gpt-4o-mini',
+    'settings.hint': 'Keys are stored in this browser localStorage only; requests go directly to the provider. You can also set a key inline from the analysis page.',
+    'btn.clear': 'Clear local data', 'btn.cancel': 'Cancel', 'btn.save': 'Save settings',
+    'voice.help.title': 'Voice input needs setup', 'voice.help.sub': 'Follow the steps below, or just type your answer',
+    'voice.typing': 'Use keyboard instead', 'voice.retry': 'Done, retry voice',
+    // 动态文案：中英成对
+    'stage': { zh: '阶段 {n} / 5', en: 'Stage {n} / 5' },
+    'chars': { zh: '{n} 字', en: '{n} chars' },
+    'input.ok': { zh: '材料已就绪（JD {a} 字 / 简历 {b} 字{src}）', en: 'Ready (JD {a} chars / resume {b} chars{src})' },
+    'input.need': { zh: '至少需要 JD 和简历各一份材料（每份 20 字以上）', en: 'A JD and a resume are required (at least 20 characters each)' },
+    'input.src': { zh: '，简历来源：', en: ', resume source: ' },
+    'ats.title': { zh: 'ATS 通过率', en: 'ATS pass rate' },
+    'ats.pass': { zh: '达标（≥70）', en: 'Passed (≥70)' },
+    'ats.stable.badge': { zh: '稳妥达标（≥85）', en: 'Solid pass (≥85)' },
+    'ats.barely': { zh: '擦边达标（70–84）', en: 'Barely passed (70–84)' },
+    'ats.fail': { zh: '未达标（<70）', en: 'Below the line (<70)' },
+    'ats.next': { zh: '需要看四维明细、缺口与优化建议时，展开下方折叠区。', en: 'Expand the section below for the four-dimension breakdown, gaps and resume advice.' },
+    'ats.done': { zh: '解析完成。', en: 'Analysis complete. ' },
+    'ats.stable': { zh: '这份简历稳定高于 70 分通过线且超过 85 分稳妥线，可以直接进入面试准备。', en: 'This resume is comfortably above the 70-point line and clear of the 85-point safety margin; go straight to interview preparation.' },
+    'ats.barely.tip': { zh: '刚过 70 分通过线，分数小幅浮动就可能掉线；建议先按折叠区里的缺口做针对性修改，再进入面试。', en: 'Only just above the 70-point line — a small swing could drop it. Use the gaps in the expanded section for targeted edits before practising.' },
+    'ats.fail.tip': { zh: '未达到 70 分通过线，建议展开下方「简历优化建议」改完再练更有效。', en: 'Below the 70-point line. Expand the resume advice below and fix those issues before practising.' },
+    'ds.label': { zh: '本次解析实际使用的材料', en: 'Materials actually used for this analysis' },
+    'ds.resume': { zh: '简历', en: 'Resume' }, 'ds.jd': { zh: 'JD', en: 'JD' },
+    'ds.paste': { zh: '粘贴文本', en: 'Pasted text' },
+    'ds.engine.mock': { zh: '本地演示引擎 · 点击设置 API Key', en: 'Local demo engine · Click to set an API key' },
+    'ds.engine.change': { zh: ' · 点击更换', en: ' · Click to change' },
+    'ds.sample': { zh: '当前是内置样例；换成你自己的简历，下面的内容会随之变化', en: 'This is the built-in sample; use your own resume and everything below will change' },
+    'weight': { zh: '权重 {n}%', en: 'Weight {n}%' },
+    'advice.loading': { zh: '正在生成优化建议…', en: 'Generating resume advice…' },
+    'missing.count': { zh: '共 {n} 项待补齐', en: '{n} item(s) to add' },
+    'missing.empty': { zh: 'JD 中的关键要求均已在简历中体现，无需补充。', en: 'All key JD requirements are already reflected in the resume.' },
+    'missing.note': { zh: '以上为 JD 中明确要求、简历里没有对应表述的完整关键词或短语。补充时必须有真实经历支撑，不要为了过 ATS 硬塞关键词。', en: 'These are complete keywords or phrases explicitly required by the JD but missing from the resume. Only add them when a real experience backs them up; do not stuff keywords to game ATS.' },
+    'focus.intro': { zh: '你已了解岗位基础信息，将直接进入模拟面试。下面的考察范围按 JD 中反复出现的要求与本次评分短板归纳，不是随机选题。', en: 'You already know the basics, so we will go straight to the mock interview. The scope below is ranked by requirements repeated in the JD and the weak dimensions from this scoring run; it is not random.' },
+    'focus.title': { zh: '本次演练考察范围（按重要度排序）', en: 'Practice scope (ranked by importance)' },
+    'briefing.loading': { zh: '正在生成岗位科普…', en: 'Generating the role briefing…' },
+    'probe.kicker': { zh: '面试级岗位认知题 · 开放式作答', en: 'Interview-level role understanding · open answer' },
+    'probe.hint': { zh: '不使用选择题。请像真实面试一样，用 2 分钟按「观点—依据—我的证据」作答；提交后按面试评分维度给出反馈。', en: 'No multiple choice. Answer as in a real interview: in about two minutes give your view, your evidence, and your own example; you will then be scored on interview dimensions.' },
+    'probe.ph': { zh: '先说你对岗位考察点的判断，再结合 JD / 公司资料说明依据，最后落到你自己的一段经历……', en: 'Start with the two things you think this role assesses, back it with the JD / company material, then land on a real experience of your own…' },
+    'probe.btn': { zh: '提交作答并评分', en: 'Submit & score' },
+    'probe.busy': { zh: '评估中…', en: 'Scoring…' },
+    'probe.again': { zh: '重新作答并评分', en: 'Answer again & score' },
+    'probe.loading': { zh: '正在按面试评分维度评估你的回答…', en: 'Scoring your answer against interview dimensions…' },
+    'probe.score': { zh: '本题得分：', en: 'Score: ' },
+    'probe.note': { zh: '这只是认知题的预演反馈；正式模拟面试会继续追问你回答里的细节。', en: 'This is warm-up feedback; the real mock interview will keep probing the details of your answer.' },
+    'q.progress': { zh: '第 {n} / {m} 题', en: 'Question {n} / {m}' },
+    'q.timer': { zh: '建议作答时长：2–3 分钟', en: 'Suggested answer time: 2–3 min' },
+    'q.generating': { zh: '正在生成问题…', en: 'Generating questions…' },
+    'answer.submitting': { zh: '正在评估…', en: 'Evaluating…' },
+    'feedback.good': { zh: '做得好的地方', en: 'What worked' },
+    'feedback.improve': { zh: '可以改进的地方', en: 'What to improve' },
+    'btn.summary': { zh: '查看总结', en: 'View summary' },
+    'suggest.loading': { zh: '正在根据你的回答生成参考示范…', en: 'Building a model answer from your response…' },
+    'suggest.full': { zh: '完整参考回答', en: 'Full model answer' },
+    'suggest.improve': { zh: '你回答里需要改进的地方', en: 'Parts of your answer to improve' },
+    'suggest.original': { zh: '你原来的表述', en: 'Your original wording' },
+    'suggest.rewrite': { zh: '建议改成', en: 'Suggested rewrite' },
+    'suggest.note': { zh: '示范基于你简历里的真实经历改写，与事实不符时以你自己做过的事为准。', en: 'The model answer is built from your real resume; where facts differ, go with what you actually did.' },
+    'status.supported': { zh: '有依据', en: 'Backed' },
+    'status.exaggerated': { zh: '可能夸大', en: 'Possibly exaggerated' },
+    'status.fabricated': { zh: '与简历矛盾', en: 'Contradicts resume' },
+    'status.unverifiable': { zh: '无法核实', en: 'Unverifiable' },
+    'risk.low': { zh: '低风险', en: 'Low risk' }, 'risk.medium': { zh: '中风险', en: 'Medium risk' }, 'risk.high': { zh: '高风险', en: 'High risk' },
+    'verify.checking': { zh: '核对中', en: 'Checking' },
+    'verify.loading': { zh: '正在把回答中的事实声明与简历逐条对账…', en: 'Matching factual claims in your answer against the resume…' },
+    'verify.evidence': { zh: '简历依据：', en: 'Resume evidence: ' },
+    'verify.conclusion': { zh: '结论：', en: 'Conclusion: ' },
+    'challenge.loading': { zh: '正在生成追问…', en: 'Generating follow-ups…' },
+    'challenge.level': { zh: '追问 {n} · ', en: 'Follow-up {n} · ' },
+    'challenge.done': { zh: '追问链完成', en: 'Follow-up chain complete' },
+    'challenge.avg': { zh: '三层追问平均得分 {n} 分。', en: 'Average score across the three layers: {n}.' },
+    'challenge.bad': { zh: '追问暴露了细节准备不足，建议回到简历把关键项目的数据和取舍再过一遍。', en: 'The follow-ups exposed thin detail; revisit the numbers and trade-offs of your key project in the resume.' },
+    'challenge.good': { zh: '细节经得起深挖，可以进入下一道题。', en: 'The details hold up; move to the next question.' },
+    'challenge.eval': { zh: '追问反馈', en: 'Follow-up feedback' },
+    'challenge.ph': { zh: '像真实面试一样回答这道追问，越具体越好……', en: 'Answer this follow-up as you would in a real interview; be specific…' },
+    'challenge.note': { zh: '这一问专门检验细节，含糊会被继续追问', en: 'This question tests detail; vague answers get probed further' },
+    'challenge.next': { zh: '下一层追问', en: 'Next layer' },
+    'challenge.finish': { zh: '查看追问总结', en: 'View follow-up summary' },
+    'challenge.submit': { zh: '回答追问', en: 'Answer follow-up' },
+    'finish.title': { zh: '演练完成', en: 'Practice complete' },
+    'finish.desc': { zh: '共完成 {n} 道题，平均得分 {a} 分。', en: '{n} questions completed, average score {a}.' },
+    'finish.next': { zh: '下一步', en: 'Next step' },
+    'report.loading': { zh: '正在汇总演练记录并生成改进计划…', en: 'Compiling your session and building the improvement plan…' },
+    'report.kicker': { zh: 'INTER U · 面试演练报告', en: 'INTER U · INTERVIEW PRACTICE REPORT' },
+    'report.h1': { zh: '面试模拟报告', en: 'Interview simulation report' },
+    'report.date': { zh: '生成时间：', en: 'Generated: ' },
+    'report.count': { zh: '演练题数：', en: 'Questions: ' },
+    'report.consistency': { zh: '经历一致性：', en: 'Consistency: ' },
+    'report.mode': { zh: '模式：', en: 'Engine: ' },
+    'report.avg': { zh: '平均得分', en: 'Average score' },
+    'report.verdict': { zh: '总体判断', en: 'Overall verdict' },
+    'report.profile': { zh: '能力画像', en: 'Capability profile' },
+    'report.strengths': { zh: '反复出现的能力优势', en: 'Recurring strengths' },
+    'report.gaps': { zh: '需要优先解决的短板', en: 'Gaps to fix first' },
+    'report.coverage': { zh: '岗位要求覆盖度', en: 'JD requirement coverage' },
+    'report.reviews': { zh: '逐题复盘', en: 'Question-by-question review' },
+    'report.q': { zh: '第 {n} 题 · ', en: 'Question {n} · ' },
+    'report.answer': { zh: '你的回答：', en: 'Your answer: ' },
+    'report.issue': { zh: '主要问题：', en: 'Main issue: ' },
+    'report.followup': { zh: '追问表现：', en: 'Follow-ups: ' },
+    'report.layers': { zh: ' 层追问，平均 ', en: ' layers, average ' },
+    'report.plan': { zh: '可执行改进计划', en: 'Actionable improvement plan' },
+    'report.what': { zh: '练什么：', en: 'What to practise: ' },
+    'report.how': { zh: '怎么练：', en: 'How: ' },
+    'report.why': { zh: '为什么：', en: 'Why: ' },
+    'report.cred.title': { zh: '关于这份报告的可靠性', en: 'About the reliability of this report' },
+    'report.cred.p1': { zh: '逐题回答、得分与追问记录来自你本次演练的原始记录，未经模型改写。能力画像、岗位覆盖度与改进计划由模型综合生成，属于启发式判断，不等同于真实面试官的评价，也不代表任何 ATS 系统的官方分数。', en: 'Answers, scores and follow-up records come verbatim from this session. The capability profile, coverage and improvement plan are model-generated heuristic judgements — not a real interviewer\'s evaluation and not an official ATS score.' },
+    'report.cred.p2': { zh: '一致性校验在 Mock 模式下基于数字与关键词比对，接入真实模型后为语义级判断。建议把本报告当作练习地图，而不是录用预测。', en: 'In Mock mode the consistency check compares numbers and keywords; with a real model it becomes semantic. Treat this report as a practice map, not a hiring prediction.' },
+    'report.dl.title': { zh: 'Inter U 面试模拟报告', en: 'Inter U Interview Practice Report' },
+    'd.parse.loading.title': { zh: '正在解析材料…', en: 'Analysing materials…' },
+    'd.parse.loading.sub': { zh: '提取经历要点与岗位关键词', en: 'Extracting experience and job keywords' },
+    'd.parse.score.title': { zh: '正在计算 ATS 匹配分…', en: 'Calculating the ATS score…' },
+    'd.parse.score.sub': { zh: '四个维度加权，生成可解释的评分明细', en: 'Weighting four dimensions into an explainable breakdown' },
+    'd.q.type.loading': { zh: '加载中', en: 'Loading' },
+    'd.q.generating': { zh: '正在生成问题…', en: 'Generating questions…' },
+    'd.feedback.title': { zh: '第 {n} 题 · 反馈', en: 'Question {n} · Feedback' },
+    'd.btn.next': { zh: '下一题', en: 'Next question' },
+    'd.btn.submit': { zh: '提交回答', en: 'Submit answer' },
+    'd.btn.summary': { zh: '查看总结', en: 'View summary' },
+    'd.finish.repeat': { zh: '本次反复出现的改进点', en: 'Recurring improvement points' },
+    'd.finish.no.points': { zh: '本次未留下可归纳的改进点，建议回到题目逐条重答。', en: 'No repeatable improvement points were captured; go back and answer the questions again.' },
+    'd.finish.repeats': { zh: '（{n} 道题都提到）', en: ' (raised in {n} questions)' },
+    'd.finish.next': { zh: '点「生成完整报告」看逐题复盘与优先级计划，也可以点「重新开始」换一份 JD 练习。', en: 'Use "Generate full report" for the question-by-question review and a prioritised plan, or "Restart" to practise with another JD.' },
+    'd.finish.empty': { zh: '暂无评分', en: 'No score' },
+    'lang.switched': { zh: '已切换为中文演练', en: 'Switched to English practice' },
+    'lang.switched.en': { zh: '已切换为英文演练，语言相关的生成内容会重新生成', en: 'Switched to English; language-dependent content will be regenerated' },
+    'lang.switched.zh': { zh: '已切换为中文演练，语言相关的生成内容会重新生成', en: 'Switched to Chinese; language-dependent content will be regenerated' },
+    'toast.saved': { zh: '已保存，正在用新模型重新解析…', en: 'Saved, re-analysing with the new model…' },
+    'toast.key': { zh: '请填写 API Key，或选择 Mock 演示模式', en: 'Enter an API key, or choose Mock demo mode' },
+    'toast.copied': { zh: '建议已复制到剪贴板', en: 'Advice copied to clipboard' }
+  };
+
+  function t(key, vars) {
+    var entry = I18N[key];
+    var text = typeof entry === 'string' ? entry : (entry ? entry[state.lang] : key);
+    text = text || key;
+    if (vars) Object.keys(vars).forEach(function (k) {
+      text = text.split('{' + k + '}').join(String(vars[k]));
+    });
+    return text;
+  }
+
+  function applyLang() {
+    var en = state.lang === 'en';
+    document.documentElement.setAttribute('lang', en ? 'en' : 'zh-CN');
+    $$('[data-i18n]').forEach(function (el) {
+      if (!el.hasAttribute('data-i18n-zh')) el.setAttribute('data-i18n-zh', el.textContent);
+      var zh = el.getAttribute('data-i18n-zh');
+      el.textContent = en ? (I18N[el.getAttribute('data-i18n')] || zh) : zh;
+    });
+    $$('[data-i18n-html]').forEach(function (el) {
+      if (!el.hasAttribute('data-i18n-zh')) el.setAttribute('data-i18n-zh', el.innerHTML);
+      var zh = el.getAttribute('data-i18n-zh');
+      el.innerHTML = en ? (I18N[el.getAttribute('data-i18n-html')] || zh) : zh;
+    });
+    $$('[data-i18n-ph]').forEach(function (el) {
+      if (!el.hasAttribute('data-i18n-zh')) el.setAttribute('data-i18n-zh', el.getAttribute('placeholder') || '');
+      var zh = el.getAttribute('data-i18n-zh');
+      el.setAttribute('placeholder', en ? (I18N[el.getAttribute('data-i18n-ph')] || zh) : zh);
+    });
+    $$('[data-i18n-title]').forEach(function (el) {
+      if (!el.hasAttribute('data-i18n-zh')) el.setAttribute('data-i18n-zh', el.getAttribute('title') || '');
+      var zh = el.getAttribute('data-i18n-zh');
+      el.setAttribute('title', en ? (I18N[el.getAttribute('data-i18n-title')] || zh) : zh);
+    });
+    $$('.tag-blue[data-stage]').forEach(function (el) {
+      el.textContent = t('stage', { n: el.getAttribute('data-stage') });
+    });
+    var langBtn = $('#btn-lang');
+    if (langBtn) {
+      langBtn.textContent = en ? 'EN' : '中';
+      langBtn.setAttribute('aria-label', en ? 'Switch to Chinese' : 'Switch to English');
+      langBtn.title = en ? 'Switch to Chinese' : 'Switch to English';
+    }
+    var gate = $('#lang-current');
+    if (gate) gate.textContent = en ? 'Current language: English' : '当前语言：中文';
+    $$('#language-gate .lang-option').forEach(function (el) {
+      el.classList.toggle('active', el.getAttribute('data-lang') === state.lang);
+    });
+    updateModelPill();
+    // 这两个按钮会被作答流程用 textContent 覆盖，切换语言时再按当前语言同步一次
+    var submit = $('#btn-submit-answer');
+    if (submit) submit.textContent = t('d.btn.submit');
+    var next = $('#btn-next-question');
+    if (next && !next.querySelector('svg')) {
+      next.textContent = state.questions.length && state.qIndex >= state.questions.length - 1
+        ? t('d.btn.summary') : t('d.btn.next');
+    }
+    refreshInputState();
+  }
+
+  // 切换语言后，旧语言生成的内容全部作废，回到材料页重新解析
+  function setLang(lang) {
+    if (lang !== 'zh' && lang !== 'en') return;
+    if (lang === state.lang) return;
+    state.lang = lang;
+    persist();
+    state.parse = null; state.score = null; state.advice = null;
+    state.briefing = null; state.questions = []; state.qIndex = 0;
+    state.answers = []; state.feedback = null; state.report = null;
+    state.interviewStale = true;
+    resetChallenge();
+    applyLang();
+    if (state.step !== 1) goStep(1);
+    toast(t(lang === 'en' ? 'lang.switched.en' : 'lang.switched.zh'));
+  }
+
+  // 真实模型：把语言规则追加到每个 prompt，覆盖模板里的中文措辞
+  var LANG_RULE = {
+    zh: '[输出语言] 所有自然语言字段只用通顺简体中文成句，严禁中英文混排；公司名、SQL / Figma 等工具名、数字与百分比可原样保留。年份只是时间信息，不是量化结果。JSON 键名与契约保持一致。',
+    en: '[OUTPUT LANGUAGE — OVERRIDES any Chinese wording in the instructions above] Write every natural-language value in fluent English only, including type / label / name / title / evidence / summary / content / probe fields. Never mix Chinese into an English sentence (proper nouns such as company names, tool names like SQL or Figma, and numbers may stay as-is). JSON keys must stay exactly as specified in the contract.'
+  };
+
   // 统一任务分发：所有 AI 调用都经过这里
   function callTask(task, ctx) {
+    ctx = ctx || {};
+    ctx.lang = state.lang;
     if (state.config.provider === 'mock') {
       return D.mock.call(task, ctx);
     }
-    var prompt = D.prompts[task](ctx);
+    var prompt = D.prompts[task](ctx) + '\n\n' + LANG_RULE[state.lang];
     return P.call(state.config, prompt).then(function (result) {
       // 轻量结构校验，模型偶发漏字段时给出明确错误
       var required = {
@@ -155,14 +450,14 @@
   }
 
   function refreshInputState() {
-    $('#jd-counter').textContent = state.jd.length + ' 字';
-    $('#resume-counter').textContent = state.resume.length + ' 字';
+    $('#jd-counter').textContent = t('chars', { n: state.jd.length });
+    $('#resume-counter').textContent = t('chars', { n: state.resume.length });
     var ok = state.jd.length > 20 && state.resume.length > 20;
     $('#btn-analyze').disabled = !ok;
-    var src = state.sources.resume ? '，简历来源：' + state.sources.resume : '';
+    var src = state.sources.resume ? t('input.src') + state.sources.resume : '';
     $('#input-note').textContent = ok
-      ? '材料已就绪（JD ' + state.jd.length + ' 字 / 简历 ' + state.resume.length + ' 字' + src + '）'
-      : '至少需要 JD 和简历各一份材料（每份 20 字以上）';
+      ? t('input.ok', { a: state.jd.length, b: state.resume.length, src: src })
+      : t('input.need');
     $('#input-note').parentNode.classList.toggle('note-warn', !ok);
   }
 
@@ -707,8 +1002,8 @@
     $('#parse-result').classList.add('hidden');
     $('#parse-loading').classList.remove('hidden');
     $('#parse-progress').style.width = '12%';
-    $('#parse-loading-title').textContent = '正在解析材料…';
-    $('#parse-loading-sub').textContent = '提取经历要点与岗位关键词';
+    $('#parse-loading-title').textContent = t('d.parse.loading.title');
+    $('#parse-loading-sub').textContent = t('d.parse.loading.sub');
 
     var t1 = setInterval(function () {
       var w = parseInt($('#parse-progress').style.width, 10);
@@ -718,8 +1013,8 @@
     callTask('parse', { jd: state.jd, resume: state.resume, company: state.company })
       .then(function (result) {
         state.parse = result;
-        $('#parse-loading-title').textContent = '正在计算 ATS 匹配分…';
-        $('#parse-loading-sub').textContent = '四个维度加权，生成可解释的评分明细';
+        $('#parse-loading-title').textContent = t('d.parse.score.title');
+        $('#parse-loading-sub').textContent = t('d.parse.score.sub');
         $('#parse-progress').style.width = '78%';
         return callTask('score', { jd: state.jd, resume: state.resume, parse: result });
       })
@@ -744,15 +1039,15 @@
 
   function renderDataSource() {
     var engine = state.config.provider === 'mock'
-      ? '本地演示引擎 · 点击设置 API Key'
-      : (P.labels[state.config.provider] || state.config.provider) + (state.config.model ? ' · ' + state.config.model : '') + ' · 点击更换';
+      ? t('ds.engine.mock')
+      : (P.labels[state.config.provider] || state.config.provider) + (state.config.model ? ' · ' + state.config.model : '') + t('ds.engine.change');
     var isSample = state.sources.resume.indexOf('样例') !== -1;
     $('#data-source').innerHTML =
-      '<span class="ds-label">本次解析实际使用的材料</span>' +
-      '<span><strong>简历</strong>：' + esc(state.sources.resume || '粘贴文本') + '（' + state.resume.length + ' 字）</span>' +
-      '<span><strong>JD</strong>：' + esc(state.sources.jd || '粘贴文本') + '（' + state.jd.length + ' 字）</span>' +
+      '<span class="ds-label">' + t('ds.label') + '</span>' +
+      '<span><strong>' + t('ds.resume') + '</strong>：' + esc(state.sources.resume || t('ds.paste')) + '（' + t('chars', { n: state.resume.length }) + '）</span>' +
+      '<span><strong>' + t('ds.jd') + '</strong>：' + esc(state.sources.jd || t('ds.paste')) + '（' + t('chars', { n: state.jd.length }) + '）</span>' +
       '<button type="button" class="ds-engine-btn" id="btn-inline-api">' + esc(engine) + '</button>' +
-      (isSample ? '<span class="ds-warn">当前是内置样例；换成你自己的简历，下面的内容会随之变化</span>' : '');
+      (isSample ? '<span class="ds-warn">' + t('ds.sample') + '</span>' : '');
   }
 
   function totalScore() {
@@ -761,23 +1056,29 @@
     return Math.round(dims.reduce(function (sum, d, i) { return sum + (Number(d.score) || 0) * weights[i]; }, 0));
   }
 
+  var PASS_LINE = 70;   // 至少 70 才算通过
+  var STABLE_LINE = 85; // 85 以上才算脱离「浮动掉线」区间
+
   function renderParseResult() {
     $('#parse-loading').classList.add('hidden');
     $('#parse-result').classList.remove('hidden');
     renderDataSource();
     var score = totalScore();
-    var pass = score >= 60;
+    var pass = score >= PASS_LINE;
+    var stable = score >= STABLE_LINE;
+    var badge = stable ? 'ats.stable.badge' : pass ? 'ats.barely' : 'ats.fail';
     $('#ats-preview').innerHTML =
       '<div class="ats-big"><strong>' + score + '</strong><span>/ 100</span></div>' +
-      '<div class="ats-copy"><h3>ATS 通过率 <span class="' + (pass ? 'ats-pass' : 'ats-fail') + '">' +
-      (pass ? '达标（≥60）' : '未达标（<60）') + '</span></h3>' +
+      '<div class="ats-copy"><h3>' + t('ats.title') + ' <span class="' + (pass ? 'ats-pass' : 'ats-fail') + '">' +
+      t(badge) + '</span></h3>' +
       '<p>' + esc(state.score.summary || '') + '</p>' +
-      '<span class="ats-next">需要看四维明细、缺口与优化建议时，展开下方折叠区。</span></div>';
-    $('#ats-summary').innerHTML = '<strong>解析完成。</strong>' + (pass
-      ? '这份简历已通过基础 ATS 匹配线，可以直接进入面试准备。'
-      : '这份简历暂未通过基础 ATS 匹配线，展开下方「简历优化建议」改完再练更有效。');
+      '<span class="ats-next">' + t('ats.next') + '</span></div>';
+    var tip = stable ? 'ats.stable' : pass ? 'ats.barely.tip' : 'ats.fail.tip';
+    $('#ats-summary').innerHTML = '<strong>' + t('ats.done') + '</strong>' + t(tip);
+    // 没到稳妥线就自动展开明细与缺口，让「还需要改」有具体落点
+    $('#ats-details').open = !stable;
     renderScoreDetails();
-    if (!pass) {
+    if (!stable) {
       callTask('advice', { score: state.score, resume: state.resume })
         .then(function (a) { state.advice = a; renderAdvice(); })
         .catch(function (e) { toast('优化建议生成失败：' + e.message); });
@@ -812,12 +1113,12 @@
       var p = $('#inline-provider').value;
       var key = $('#inline-api-key').value.trim();
       var model = $('#inline-model').value.trim();
-      if (p !== 'mock' && !key) { toast('请填写 API Key，或选择 Mock 演示模式'); return; }
+      if (p !== 'mock' && !key) { toast(t('toast.key')); return; }
       state.config = { provider: p, model: model || (P.defaults[p] || ''), apiKey: p === 'mock' ? '' : key };
       persist();
       updateModelPill();
       $('#inline-api').classList.add('hidden');
-      toast('已保存，正在用新模型重新解析…');
+      toast(t('toast.saved'));
       analyze();
     });
   }
@@ -866,15 +1167,15 @@
   function renderMissingKeywords(keywords) {
     var box = $('#missing-keywords');
     if (!keywords.length) {
-      box.innerHTML = '<div class="missing-empty">JD 中的关键要求均已在简历中体现，无需补充。</div>';
+      box.innerHTML = '<div class="missing-empty">' + t('missing.empty') + '</div>';
       return;
     }
     // 完整展示缺口：关键词不允许截断，长短语自动换行
-    box.innerHTML = '<div class="missing-count">共 ' + keywords.length + ' 项待补齐</div>' +
+    box.innerHTML = '<div class="missing-count">' + t('missing.count', { n: keywords.length }) + '</div>' +
       keywords.map(function (k) {
         return '<span class="missing-chip" title="' + esc(k) + '">' + esc(k) + '</span>';
       }).join('') +
-      '<p class="missing-note">以上为 JD 中明确要求、简历里没有对应表述的完整关键词或短语。补充时必须有真实经历支撑，不要为了过 ATS 硬塞关键词。</p>';
+      '<p class="missing-note">' + t('missing.note') + '</p>';
   }
 
   // 解析页折叠区：四维明细、雷达图、完整缺口与优化建议，不再单独占一个阶段
@@ -882,15 +1183,16 @@
     var colors = ['var(--primary)', 'var(--teal)', 'var(--purple)', 'var(--amber)'];
     $('#score-breakdown').innerHTML = state.score.dimensions.map(function (d, i) {
       return '<div class="score-row">' +
-        '<div class="score-row-head"><strong>' + esc(d.name) + '</strong><span>权重 ' + [40, 30, 20, 10][i] + '% <em>' + esc(d.evidence || '') + '</em></span></div>' +
+        '<div class="score-row-head"><strong>' + esc(d.name) + '</strong><span>' + t('weight', { n: [40, 30, 20, 10][i] }) + ' <em>' + esc(d.evidence || '') + '</em></span></div>' +
         '<div class="bar-track"><div class="bar-fill" style="width:' + Number(d.score) + '%;background:' + colors[i] + '"></div></div>' +
         '</div>';
     }).join('');
     renderRadar(state.score.dimensions);
     renderMissingKeywords(state.score.missingKeywords || []);
-    var low = totalScore() < 60;
-    $('#advice-card').classList.toggle('hidden', !low);
-    if (low && !state.advice) $('#advice-list').innerHTML = '<p class="hint">正在生成优化建议…</p>';
+    // 未达稳妥线时也给出建议：擦边分数小幅浮动就会掉线，仍需针对性优化
+    var needsAdvice = totalScore() < STABLE_LINE;
+    $('#advice-card').classList.toggle('hidden', !needsAdvice);
+    if (needsAdvice && !state.advice) $('#advice-list').innerHTML = '<p class="hint">' + t('advice.loading') + '</p>';
   }
 
   function renderAdvice() {
@@ -910,14 +1212,16 @@
     }).join('');
     $('#briefing-content').innerHTML = html;
 
-    var probe = state.briefing.probe || '结合目标公司的业务和这份 JD，说出你判断这个岗位最核心的两项考察点，并用你简历里的一段经历证明其中一项。';
+    var probe = state.briefing.probe || (state.lang === 'en'
+      ? 'Name the two most important things this role assesses, back them with the JD and company material, then prove one with a real experience from your resume.'
+      : '结合目标公司的业务和这份 JD，说出你判断这个岗位最核心的两项考察点，并用你简历里的一段经历证明其中一项。');
     $('#mini-probe').classList.remove('hidden');
     $('#mini-probe').innerHTML =
-      '<div class="probe-kicker">面试级岗位认知题 · 开放式作答</div>' +
+      '<div class="probe-kicker">' + t('probe.kicker') + '</div>' +
       '<div class="probe-question">' + esc(probe) + '</div>' +
-      '<div class="probe-hint">不使用选择题。请像真实面试一样，用 2 分钟按「观点—依据—我的证据」作答；提交后按面试评分维度给出反馈。</div>' +
-      '<textarea id="probe-answer" placeholder="先说你对岗位考察点的判断，再结合 JD / 公司资料说明依据，最后落到你自己的一段经历……"></textarea>' +
-      '<div class="probe-actions"><button class="btn btn-primary" id="btn-probe-submit" type="button" disabled>提交作答并评分</button></div>' +
+      '<div class="probe-hint">' + t('probe.hint') + '</div>' +
+      '<textarea id="probe-answer" placeholder="' + esc(t('probe.ph')) + '"></textarea>' +
+      '<div class="probe-actions"><button class="btn btn-primary" id="btn-probe-submit" type="button" disabled>' + t('probe.btn') + '</button></div>' +
       '<div class="probe-feedback hidden" id="probe-feedback"></div>';
     $('#probe-answer').addEventListener('input', function () {
       $('#btn-probe-submit').disabled = this.value.trim().length < 10;
@@ -927,22 +1231,22 @@
       if (answer.length < 10) return;
       var btn = this;
       btn.disabled = true;
-      btn.textContent = '评估中…';
+      btn.textContent = t('probe.busy');
       var fb = $('#probe-feedback');
       fb.classList.remove('hidden');
-      fb.innerHTML = '正在按面试评分维度评估你的回答…';
+      fb.innerHTML = t('probe.loading');
       callTask('feedback', { question: probe, answer: answer })
         .then(function (f) {
           var first = (f.improvements && f.improvements[0]) || '注意把观点落到具体证据上。';
-          fb.innerHTML = '<strong>本题得分：' + (Number(f.score) || 0) + '</strong><p>' + esc(first) + '</p>' +
-            '<p class="hint">这只是认知题的预演反馈；正式模拟面试会继续追问你回答里的细节。</p>';
+          fb.innerHTML = '<strong>' + t('probe.score') + (Number(f.score) || 0) + '</strong><p>' + esc(first) + '</p>' +
+            '<p class="hint">' + t('probe.note') + '</p>';
           btn.disabled = false;
-          btn.textContent = '重新作答并评分';
+          btn.textContent = t('probe.again');
         })
         .catch(function (e) {
           fb.innerHTML = '评估失败：' + esc(e.message);
           btn.disabled = false;
-          btn.textContent = '提交作答并评分';
+          btn.textContent = t('probe.btn');
         });
     });
   }
@@ -952,13 +1256,14 @@
     stopVoice();
     var q = state.questions[state.qIndex];
     if (!q) { finishInterview(); return; }
-    var typeClass = { 'JD定制题': 'tag-blue', '宝洁八大问': 'tag-purple', '企业认知题': 'tag-teal' }[q.type] || 'tag-amber';
+    var typeClass = { 'JD定制题': 'tag-blue', '宝洁八大问': 'tag-purple', '企业认知题': 'tag-teal',
+      'JD-tailored': 'tag-blue', 'Behavioural': 'tag-purple', 'Company knowledge': 'tag-teal' }[q.type] || 'tag-amber';
     $('#q-type').className = 'tag ' + typeClass;
     $('#q-type').textContent = q.type;
-    $('#q-progress').textContent = '第 ' + (state.qIndex + 1) + ' / ' + state.questions.length + ' 题';
+    $('#q-progress').textContent = t('q.progress', { n: state.qIndex + 1, m: state.questions.length });
     $('#q-title').textContent = q.title;
     $('#q-hint').textContent = q.hint || '';
-    $('#q-timer').textContent = '建议作答时长：2–3 分钟';
+    $('#q-timer').textContent = t('q.timer');
     $('#answer-text').value = '';
     $('#answer-counter').textContent = '0 字';
     $('#btn-submit-answer').disabled = true;
@@ -968,7 +1273,7 @@
   function renderFeedback() {
     var f = state.feedback;
     var q = state.questions[state.qIndex];
-    $('#feedback-title').textContent = '第 ' + (state.qIndex + 1) + ' 题 · 反馈';
+    $('#feedback-title').textContent = t('d.feedback.title', { n: state.qIndex + 1 });
     $('#feedback-question').textContent = q.title;
     var badge = $('#feedback-score');
     badge.textContent = f.score;
@@ -982,72 +1287,68 @@
           '<div class="dim-bar"><div class="bar-track"><div class="bar-fill" style="width:' + Number(d.score) + '%;background:' + dimColors[i] + '"></div></div></div>' +
           '<span class="dim-score">' + d.score + '</span></div>';
       }).join('') +
-      '<div class="feedback-section"><h4>做得好的地方</h4><ul>' + f.strengths.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
-      '<div class="feedback-section"><h4>可以改进的地方</h4><ul>' + f.improvements.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+      '<div class="feedback-section"><h4>' + t('feedback.good') + '</h4><ul>' + f.strengths.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="feedback-section"><h4>' + t('feedback.improve') + '</h4><ul>' + f.improvements.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
 
     renderSuggestion();
-    $('#btn-next-question').textContent = state.qIndex >= state.questions.length - 1 ? '查看总结' : '下一题';
+    $('#btn-next-question').textContent = state.qIndex >= state.questions.length - 1 ? t('d.btn.summary') : t('d.btn.next');
   }
 
   function renderSuggestion() {
     var box = $('#suggest-body');
     if (!state.suggestion) {
-      box.innerHTML = '<p class="suggest-loading">正在根据你的回答生成参考示范…</p>';
+      box.innerHTML = '<p class="suggest-loading">' + t('suggest.loading') + '</p>';
       return;
     }
     var s = state.suggestion;
-    var star = Array.isArray(s.star) && s.star.length
-      ? s.star
-      : [
-          { label: '背景', text: '按你简历里的真实项目说明当时的场景。' },
-          { label: '任务', text: '说清你个人承担的目标与约束。' },
-          { label: '行动', text: '列出你实际采取的两到三个关键动作。' },
-          { label: '结果', text: '给出真实的结果数字或个人贡献边界。' }
-        ];
+    var fallback = state.lang === 'en'
+      ? [{ label: 'Context', text: 'Describe the setting using a real project from your resume.' },
+         { label: 'Task', text: 'State the goal you personally owned and the constraints.' },
+         { label: 'Action', text: 'List two or three concrete actions you took.' },
+         { label: 'Result', text: 'Give the real result figure or your contribution boundary.' }]
+      : [{ label: '背景', text: '按你简历里的真实项目说明当时的场景。' },
+         { label: '任务', text: '说清你个人承担的目标与约束。' },
+         { label: '行动', text: '列出你实际采取的两到三个关键动作。' },
+         { label: '结果', text: '给出真实的结果数字或个人贡献边界。' }];
+    var star = Array.isArray(s.star) && s.star.length ? s.star : fallback;
     var spots = (s.weakSpots || []).map(function (w) {
       return '<div class="weakspot-row">' +
-        '<div class="weakspot-original"><strong>你原来的表述</strong>' + esc(w.original) +
+        '<div class="weakspot-original"><strong>' + t('suggest.original') + '</strong>' + esc(w.original) +
         '<div class="weakspot-problem">' + esc(w.problem) + '</div></div>' +
-        '<div class="weakspot-rewrite"><strong>建议改成</strong>' + esc(w.rewrite) + '</div></div>';
+        '<div class="weakspot-rewrite"><strong>' + t('suggest.rewrite') + '</strong>' + esc(w.rewrite) + '</div></div>';
     }).join('');
     box.innerHTML =
       '<div class="star-list">' + star.slice(0, 4).map(function (item, i) {
         return '<div class="star-row"><span class="star-label star-' + i + '">' + esc(item.label) + '</span>' +
           '<p>' + esc(item.text) + '</p></div>';
       }).join('') + '</div>' +
-      '<h4 class="suggest-subtitle">完整参考回答</h4>' +
+      '<h4 class="suggest-subtitle">' + t('suggest.full') + '</h4>' +
       '<div class="suggest-reference">' + esc(s.reference || '') + '</div>' +
-      '<p class="suggest-note">' + esc(s.note || '示范基于你简历里的真实经历改写，与事实不符时以你自己做过的事为准。') + '</p>' +
-      '<div class="suggest-weakspots"><h4 class="suggest-subtitle">你回答里需要改进的地方</h4>' + spots + '</div>';
+      '<p class="suggest-note">' + esc(s.note || t('suggest.note')) + '</p>' +
+      '<div class="suggest-weakspots"><h4 class="suggest-subtitle">' + t('suggest.improve') + '</h4>' + spots + '</div>';
   }
-
-  var STATUS_LABEL = {
-    supported: '有依据',
-    exaggerated: '可能夸大',
-    fabricated: '与简历矛盾',
-    unverifiable: '无法核实'
-  };
 
   function renderVerify() {
     var risk = $('#verify-risk');
     var body = $('#verify-body');
     if (!state.verify) {
       risk.className = 'tag tag-blue';
-      risk.textContent = '核对中';
-      body.innerHTML = '<p class="hint">正在把回答中的事实声明与简历逐条对账…</p>';
+      risk.textContent = t('verify.checking');
+      body.innerHTML = '<p class="hint">' + t('verify.loading') + '</p>';
       return;
     }
     var v = state.verify;
-    var riskTag = { low: ['tag-green', '低风险'], medium: ['tag-amber', '中风险'], high: ['tag-red', '高风险'] }[v.risk] || ['tag-amber', '中风险'];
+    var riskTag = { low: ['tag-green', t('risk.low')], medium: ['tag-amber', t('risk.medium')], high: ['tag-red', t('risk.high')] }[v.risk]
+      || ['tag-amber', t('risk.medium')];
     risk.className = 'tag ' + riskTag[0];
     risk.textContent = riskTag[1];
     body.innerHTML = (v.claims || []).map(function (c) {
       return '<div class="claim-row">' +
-        '<span class="claim-status ' + esc(c.status) + '">' + esc(STATUS_LABEL[c.status] || c.status) + '</span>' +
+        '<span class="claim-status ' + esc(c.status) + '">' + esc(t('status.' + c.status) || c.status) + '</span>' +
         '<div><strong>' + esc(c.text) + '</strong>' +
         '<p>' + esc(c.detail || '') + '</p>' +
-        '<p class="evidence">简历依据：' + esc(c.evidence || '未找到') + '</p></div></div>';
-    }).join('') + '<div class="verify-summary"><strong>结论：</strong>' + esc(v.summary) + '</div>';
+        '<p class="evidence">' + t('verify.evidence') + esc(c.evidence || '未找到') + '</p></div></div>';
+    }).join('') + '<div class="verify-summary"><strong>' + t('verify.conclusion') + '</strong>' + esc(v.summary) + '</div>';
   }
 
   function renderChallenge() {
@@ -1055,7 +1356,7 @@
     var body = $('#challenge-body');
     if (!state.followups.length) {
       progress.textContent = '0 / 0';
-      body.innerHTML = '<p class="hint">正在生成追问…</p>';
+      body.innerHTML = '<p class="hint">' + t('challenge.loading') + '</p>';
       return;
     }
     progress.textContent = Math.min(state.followupIndex + 1, state.followups.length) + ' / ' + state.followups.length;
@@ -1063,9 +1364,9 @@
     if (state.followupIndex >= state.followups.length) {
       var scores = state.followupResults.map(function (r) { return r.score || 0; });
       var avg = Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / (scores.length || 1));
-      body.innerHTML = '<div class="challenge-done"><strong>追问链完成</strong>' +
-        '三层追问平均得分 ' + avg + ' 分。' +
-        (avg < 60 ? '追问暴露了细节准备不足，建议回到简历把关键项目的数据和取舍再过一遍。' : '细节经得起深挖，可以进入下一道题。') +
+      body.innerHTML = '<div class="challenge-done"><strong>' + t('challenge.done') + '</strong>' +
+        t('challenge.avg', { n: avg }) +
+        (avg < 60 ? t('challenge.bad') : t('challenge.good')) +
         '</div>';
       return;
     }
@@ -1073,22 +1374,22 @@
     var q = state.followups[state.followupIndex];
     var result = state.followupResults[state.followupIndex];
     var html = '<div class="challenge-current">' +
-      '<span class="challenge-level">追问 ' + q.level + ' · ' + esc(q.intent) + '</span>' +
+      '<span class="challenge-level">' + t('challenge.level', { n: q.level }) + esc(q.intent) + '</span>' +
       '<div class="challenge-question">' + esc(q.text) + '</div></div>';
 
     if (result) {
       html += '<div class="challenge-eval">' +
-        '<div class="challenge-eval-head"><span class="challenge-eval-score">' + result.score + '</span><strong>追问反馈</strong></div>' +
+        '<div class="challenge-eval-head"><span class="challenge-eval-score">' + result.score + '</span><strong>' + t('challenge.eval') + '</strong></div>' +
         '<p>' + esc(result.comment) + '</p></div>' +
         '<div class="action-bar">' +
         (state.followupIndex < state.followups.length - 1
-          ? '<button class="btn btn-primary" id="btn-next-followup" type="button">下一层追问</button>'
-          : '<button class="btn btn-primary" id="btn-finish-followup" type="button">查看追问总结</button>') +
+          ? '<button class="btn btn-primary" id="btn-next-followup" type="button">' + t('challenge.next') + '</button>'
+          : '<button class="btn btn-primary" id="btn-finish-followup" type="button">' + t('challenge.finish') + '</button>') +
         '</div>';
     } else {
-      html += '<textarea id="followup-answer" placeholder="像真实面试一样回答这道追问，越具体越好……"></textarea>' +
-        '<div class="action-bar"><span class="action-note">这一问专门检验细节，含糊会被继续追问</span>' +
-        '<button class="btn btn-primary" id="btn-followup-submit" type="button" disabled>回答追问</button></div>';
+      html += '<textarea id="followup-answer" placeholder="' + esc(t('challenge.ph')) + '"></textarea>' +
+        '<div class="action-bar"><span class="action-note">' + t('challenge.note') + '</span>' +
+        '<button class="btn btn-primary" id="btn-followup-submit" type="button" disabled>' + t('challenge.submit') + '</button></div>';
     }
     body.innerHTML = html;
     bindChallengeEvents();
@@ -1122,7 +1423,7 @@
     var q = state.followups[state.followupIndex];
     var btn = $('#btn-followup-submit');
     btn.disabled = true;
-    btn.textContent = '评估中…';
+    btn.textContent = t('probe.busy');
     callTask('feedback', { question: q.text, answer: answer })
       .then(function (f) {
         var score = Number(f.score) || 0;
@@ -1140,15 +1441,15 @@
       .catch(function (e) {
         toast(e.message);
         btn.disabled = false;
-        btn.textContent = '回答追问';
+        btn.textContent = t('challenge.submit');
       });
   }
 
   function finishInterview() {
     goStep(5);
     var avg = state.answers.reduce(function (s, a) { return s + (a.score || 0); }, 0) / (state.answers.length || 1);
-    $('#feedback-title').textContent = '演练完成';
-    $('#feedback-question').textContent = '共完成 ' + state.answers.length + ' 道题，平均得分 ' + Math.round(avg) + ' 分。';
+    $('#feedback-title').textContent = t('finish.title');
+    $('#feedback-question').textContent = t('finish.desc', { n: state.answers.length, a: Math.round(avg) });
     $('#feedback-score').textContent = Math.round(avg);
     $('#feedback-score').style.background = 'var(--primary-soft)';
     $('#feedback-score').style.color = 'var(--primary)';
@@ -1160,12 +1461,12 @@
       });
     });
     var top = Object.keys(counts).sort(function (x, y) { return counts[y] - counts[x]; }).slice(0, 3);
-    if (!top.length) top = ['本次未留下可归纳的改进点，建议回到题目逐条重答。'];
-    $('#feedback-body').innerHTML = '<div class="feedback-section"><h4>本次反复出现的改进点</h4><ul>' +
+    if (!top.length) top = [t('d.finish.no.points')];
+    $('#feedback-body').innerHTML = '<div class="feedback-section"><h4>' + t('d.finish.repeat') + '</h4><ul>' +
       top.map(function (text) {
-        return '<li>' + esc(text) + (counts[text] > 1 ? '（' + counts[text] + ' 道题都提到）' : '') + '</li>';
+        return '<li>' + esc(text) + (counts[text] > 1 ? t('d.finish.repeats', { n: counts[text] }) : '') + '</li>';
       }).join('') + '</ul></div>' +
-      '<div class="followup"><strong>下一步</strong><p>点「生成完整报告」看逐题复盘与优先级计划，也可以点「重新开始」换一份 JD 练习。</p></div>';
+      '<div class="followup"><strong>' + t('finish.next') + '</strong><p>' + t('d.finish.next') + '</p></div>';
     $('#verify-card').classList.add('hidden');
     $('#challenge-card').classList.add('hidden');
     $('#suggest-card').classList.add('hidden');
@@ -1333,7 +1634,7 @@
 
   function startVoice() {
     recognition = new SpeechRecognition();
-    recognition.lang = 'zh-CN';
+    recognition.lang = state.lang === 'en' ? 'en-US' : 'zh-CN';
     recognition.continuous = true;
     recognition.interimResults = true;
     voiceBaseText = $('#answer-text').value;
@@ -1435,7 +1736,7 @@
         $('#mode-card').classList.add('hidden');
         $('#briefing-card').classList.remove('hidden');
         if (state.mode === 'unfamiliar') {
-          $('#briefing-content').innerHTML = '<p>正在生成岗位科普…</p>';
+          $('#briefing-content').innerHTML = '<p>' + t('briefing.loading') + '</p>';
           $('#mini-probe').classList.add('hidden');
           $('#mini-probe').innerHTML = '';
           callTask('briefing', {
@@ -1450,10 +1751,11 @@
           var areas = D.focusAreas({
             jd: state.jd,
             requirements: (state.parse && state.parse.requirements) || [],
-            score: state.score
+            score: state.score,
+            lang: state.lang
           });
-          $('#briefing-content').innerHTML = '<p>你已了解岗位基础信息，将直接进入模拟面试。下面的考察范围按 JD 中反复出现的要求与本次评分短板归纳，不是随机选题。</p>' +
-            '<h3>本次演练考察范围（按重要度排序）</h3><ol class="focus-list">' + areas.map(function (a) {
+          $('#briefing-content').innerHTML = '<p>' + t('focus.intro') + '</p>' +
+            '<h3>' + t('focus.title') + '</h3><ol class="focus-list">' + areas.map(function (a) {
               return '<li><strong>' + esc(a.label) + '</strong><span>' + esc(a.basis) + '</span></li>';
             }).join('') + '</ol>';
           $('#mini-probe').classList.add('hidden');
@@ -1473,9 +1775,9 @@
         return;
       }
       goStep(4);
-      $('#q-title').textContent = '正在生成问题…';
+      $('#q-title').textContent = t('d.q.generating');
       $('#q-hint').textContent = '';
-      $('#q-type').textContent = '加载中';
+      $('#q-type').textContent = t('d.q.type.loading');
       $('#q-timer').textContent = '';
       callTask('questions', {
         jd: state.jd,
@@ -1515,7 +1817,7 @@
       var q = state.questions[state.qIndex];
       var btn = $('#btn-submit-answer');
       btn.disabled = true;
-      btn.textContent = '正在评估…';
+      btn.textContent = t('answer.submitting');
       callTask('feedback', { question: q.title, answer: answer })
         .then(function (f) {
           state.feedback = f;
@@ -1541,7 +1843,7 @@
           })
             .then(function (s) { state.suggestion = s; renderSuggestion(); })
             .catch(function () {
-              state.suggestion = { star: [], reference: '（参考示范暂时不可用）', weakSpots: [], note: '' };
+              state.suggestion = { star: [], reference: state.lang === 'en' ? 'Model answer temporarily unavailable.' : '（参考示范暂时不可用）', weakSpots: [], note: '' };
               renderSuggestion();
             });
           callTask('verify', { answer: answer, resume: state.resume })
@@ -1551,7 +1853,7 @@
               renderVerify();
             })
             .catch(function () {
-              state.verify = { risk: 'low', claims: [], summary: '回答与简历对账暂时不可用。' };
+              state.verify = { risk: 'low', claims: [], summary: state.lang === 'en' ? 'Answer vs resume check temporarily unavailable.' : '回答与简历对账暂时不可用。' };
               renderVerify();
             });
           callTask('followups', { question: q.title, answer: answer })
@@ -1571,12 +1873,12 @@
           renderFeedback();
           renderVerify();
           renderChallenge();
-          btn.textContent = '提交回答';
+          btn.textContent = t('d.btn.submit');
         })
         .catch(function (e) {
           toast(e.message);
           btn.disabled = false;
-          btn.textContent = '提交回答';
+          btn.textContent = t('d.btn.submit');
         });
     });
 
@@ -1643,7 +1945,7 @@
 
   function generateReport() {
     var reviews = buildReviewData();
-    $('#report-content').innerHTML = '<div class="report-paper"><div class="report-loading">正在汇总演练记录并生成改进计划…</div></div>';
+    $('#report-content').innerHTML = '<div class="report-paper"><div class="report-loading">' + t('report.loading') + '</div></div>';
     goStep('report');
 
     var verifySummary = { risk: 'low' };
@@ -1683,58 +1985,58 @@
     var s = r.summary;
     var scores = r.reviews.map(function (x) { return x.score; });
     var avg = Math.round(scores.reduce(function (a, b) { return a + b; }, 0) / (scores.length || 1));
-    var date = r.generatedAt.toLocaleString('zh-CN', { hour12: false });
-    var riskLabel = { low: '低风险', medium: '中风险', high: '高风险' }[r.verifySummary.risk];
+    var date = r.generatedAt.toLocaleString(state.lang === 'en' ? 'en-US' : 'zh-CN', { hour12: false });
+    var riskLabel = t('risk.' + (r.verifySummary.risk || 'low'));
 
     var html = '<div class="report-paper">' +
       '<div class="report-cover">' +
-      '<div class="report-kicker">INTER U · 面试演练报告</div>' +
-      '<h1>面试模拟报告</h1>' +
-      '<div class="report-meta"><span>生成时间：' + esc(date) + '</span>' +
-      '<span>演练题数：' + r.reviews.length + '</span>' +
-      '<span>经历一致性：' + esc(riskLabel) + '</span>' +
-      '<span>模式：' + esc(P.labels[state.config.provider] || state.config.provider) + '</span></div></div>' +
+      '<div class="report-kicker">' + t('report.kicker') + '</div>' +
+      '<h1>' + t('report.h1') + '</h1>' +
+      '<div class="report-meta"><span>' + t('report.date') + esc(date) + '</span>' +
+      '<span>' + t('report.count') + r.reviews.length + '</span>' +
+      '<span>' + t('report.consistency') + esc(riskLabel) + '</span>' +
+      '<span>' + t('report.mode') + esc(P.labels[state.config.provider] || state.config.provider) + '</span></div></div>' +
 
       '<div class="report-summary">' +
-      '<div class="report-score-box"><strong>' + avg + '</strong><span>平均得分</span></div>' +
-      '<div class="report-headline"><strong>总体判断</strong>' + esc(s.headline) + '</div></div>' +
+      '<div class="report-score-box"><strong>' + avg + '</strong><span>' + t('report.avg') + '</span></div>' +
+      '<div class="report-headline"><strong>' + t('report.verdict') + '</strong>' + esc(s.headline) + '</div></div>' +
 
-      '<div class="report-section"><h2>能力画像</h2><div class="report-two-col">' +
-      '<div><h3 style="font-size:12px;color:var(--text-3);margin-bottom:8px">反复出现的能力优势</h3><ul class="report-list">' +
+      '<div class="report-section"><h2>' + t('report.profile') + '</h2><div class="report-two-col">' +
+      '<div><h3 style="font-size:12px;color:var(--text-3);margin-bottom:8px">' + t('report.strengths') + '</h3><ul class="report-list">' +
       (s.profile.strengths || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
-      '<div><h3 style="font-size:12px;color:var(--text-3);margin-bottom:8px">需要优先解决的短板</h3><ul class="report-list gap-list">' +
+      '<div><h3 style="font-size:12px;color:var(--text-3);margin-bottom:8px">' + t('report.gaps') + '</h3><ul class="report-list gap-list">' +
       (s.profile.gaps || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
       '</div></div>' +
 
-      '<div class="report-section"><h2>岗位要求覆盖度</h2>' +
+      '<div class="report-section"><h2>' + t('report.coverage') + '</h2>' +
       (s.coverage || []).map(function (c) {
         return '<div class="coverage-row"><span class="coverage-mark ' + (c.covered ? 'yes' : 'no') + '">' + (c.covered ? '✓' : '×') + '</span>' +
           '<div><strong>' + esc(c.requirement) + '</strong><span>' + esc(c.evidence) + '</span></div></div>';
       }).join('') + '</div>' +
 
-      '<div class="report-section"><h2>逐题复盘</h2>' +
+      '<div class="report-section"><h2>' + t('report.reviews') + '</h2>' +
       r.reviews.map(function (x) {
-        return '<div class="review-item"><div class="review-head"><h3>第 ' + x.index + ' 题 · ' + esc(x.type) + '　' + esc(x.question) + '</h3>' +
+        return '<div class="review-item"><div class="review-head"><h3>' + t('report.q', { n: x.index }) + esc(x.type) + '　' + esc(x.question) + '</h3>' +
           '<span class="review-score" style="color:' + (x.score >= 70 ? 'var(--green)' : x.score >= 55 ? 'var(--amber)' : 'var(--red)') + '">' + x.score + '</span></div>' +
-          '<div class="review-qa"><p><strong>你的回答：</strong>' + esc(x.answer) + '</p>' +
-          (x.improvements.length ? '<p><strong>主要问题：</strong>' + esc(x.improvements[0]) + '</p>' : '') + '</div>' +
-          (x.followups.length ? '<div class="review-followup"><strong>追问表现：</strong>' + x.followups.length + ' 层追问，平均 ' + x.followupAvg + ' 分。' +
+          '<div class="review-qa"><p><strong>' + t('report.answer') + '</strong>' + esc(x.answer) + '</p>' +
+          (x.improvements.length ? '<p><strong>' + t('report.issue') + '</strong>' + esc(x.improvements[0]) + '</p>' : '') + '</div>' +
+          (x.followups.length ? '<div class="review-followup"><strong>' + t('report.followup') + '</strong>' + x.followups.length + t('report.layers') + x.followupAvg + (state.lang === 'en' ? ' points.' : ' 分。') +
             esc(x.followups[0].question) + '</div>' : '') +
           '</div>';
       }).join('') + '</div>' +
 
-      '<div class="report-section"><h2>可执行改进计划</h2>' +
+      '<div class="report-section"><h2>' + t('report.plan') + '</h2>' +
       (s.actions || []).map(function (a) {
         return '<div class="action-item"><span class="action-pri ' + esc(a.priority) + '">' + esc(a.priority) + '</span>' +
           '<div class="action-body"><h3>' + esc(a.title) + '</h3>' +
-          '<p><strong>练什么：</strong>' + esc(a.what) + '</p>' +
-          '<p><strong>怎么练：</strong>' + esc(a.how) + '</p>' +
-          '<p><strong>为什么：</strong>' + esc(a.why) + '</p></div></div>';
+          '<p><strong>' + t('report.what') + '</strong>' + esc(a.what) + '</p>' +
+          '<p><strong>' + t('report.how') + '</strong>' + esc(a.how) + '</p>' +
+          '<p><strong>' + t('report.why') + '</strong>' + esc(a.why) + '</p></div></div>';
       }).join('') + '</div>' +
 
-      '<div class="report-credibility"><h3>关于这份报告的可靠性</h3>' +
-      '<p>逐题回答、得分与追问记录来自你本次演练的原始记录，未经模型改写。能力画像、岗位覆盖度与改进计划由模型综合生成，属于启发式判断，不等同于真实面试官的评价，也不代表任何 ATS 系统的官方分数。</p>' +
-      '<p>一致性校验在 Mock 模式下基于数字与关键词比对，接入真实模型后为语义级判断。建议把本报告当作练习地图，而不是录用预测。</p></div>' +
+      '<div class="report-credibility"><h3>' + t('report.cred.title') + '</h3>' +
+      '<p>' + t('report.cred.p1') + '</p>' +
+      '<p>' + t('report.cred.p2') + '</p></div>' +
       '</div>';
     $('#report-content').innerHTML = html;
   }
@@ -1743,7 +2045,7 @@
     if (!state.report) return;
     var r = state.report;
     var inner = $('#report-content').innerHTML;
-    var doc = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Inter U 面试模拟报告</title>' +
+    var doc = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>' + t('report.dl.title') + '</title>' +
       '<style>' +
       'body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:40px auto;padding:0 24px;color:#16202f;line-height:1.7}' +
       'h1,h2,h3{font-weight:600}h1{font-size:26px}h2{font-size:16px;border-bottom:1px solid #e4e9f0;padding-bottom:8px;margin-top:28px}' +
@@ -1760,7 +2062,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'InterU-面试模拟报告-' + new Date().toISOString().slice(0, 10) + '.html';
+    a.download = (state.lang === 'en' ? 'InterU-Report-' : 'InterU-面试模拟报告-') + new Date().toISOString().slice(0, 10) + '.html';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1783,13 +2085,25 @@
     else { goStep(4); renderQuestion(); }
   }
 
+  // 语言关卡：顶栏一键切换 + 输入页的显式语言选项
+  function bindLanguage() {
+    var btn = $('#btn-lang');
+    if (btn) btn.addEventListener('click', function () {
+      setLang(state.lang === 'en' ? 'zh' : 'en');
+    });
+    $$('#language-gate .lang-option').forEach(function (el) {
+      el.addEventListener('click', function () { setLang(el.getAttribute('data-lang')); });
+    });
+  }
+
   function init() {
     restore();
-    updateModelPill();
+    applyLang();
     bindInput();
     bindSettings();
     bindInlineApi();
     bindFlow();
+    bindLanguage();
     refreshInputState();
   }
 

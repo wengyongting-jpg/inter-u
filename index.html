@@ -20,42 +20,43 @@
       <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
       <div class="brand-text">
         <strong>Inter U</strong>
-        <span>面试演练助手</span>
+        <span data-i18n="top.brand.sub">面试演练助手</span>
       </div>
     </div>
     <div class="topbar-right">
-      <div class="model-pill" id="model-pill" title="当前模型">
+      <div class="model-pill" id="model-pill" title="当前模型" data-i18n-title="top.model">
         <span class="status-dot" id="status-dot"></span>
         <span id="model-pill-text">未配置模型</span>
       </div>
-      <button class="btn btn-ghost" id="btn-sample" type="button">载入样例</button>
-      <button class="btn btn-ghost icon-btn" id="btn-back-step" type="button" title="上一步" aria-label="上一步" disabled>
+      <button class="btn btn-ghost" id="btn-lang" type="button" title="Switch to English" aria-label="Switch to English">中</button>
+      <button class="btn btn-ghost" id="btn-sample" data-i18n="top.sample" type="button">载入样例</button>
+      <button class="btn btn-ghost icon-btn" id="btn-back-step" type="button" title="上一步" aria-label="上一步" data-i18n-title="top.back" disabled>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
       </button>
-      <button class="btn btn-ghost icon-btn" id="btn-theme" type="button" title="切换主题" aria-label="切换主题">
+      <button class="btn btn-ghost icon-btn" id="btn-theme" type="button" title="切换主题" data-i18n-title="top.theme" aria-label="切换主题">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
       </button>
       <button class="btn btn-secondary" id="btn-settings" type="button">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-        设置
+        <span data-i18n="top.settings">设置</span>
       </button>
     </div>
   </header>
 
   <div class="workspace">
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-label">演练流程</div>
+      <div class="sidebar-label" data-i18n="side.label">演练流程</div>
       <ol class="step-list" id="step-list">
-        <li class="step-item active" data-step="1"><span class="step-num">1</span><span class="step-name">输入材料</span></li>
-        <li class="step-item" data-step="2"><span class="step-num">2</span><span class="step-name">解析与匹配</span></li>
-        <li class="step-item" data-step="3"><span class="step-num">3</span><span class="step-name">熟悉度与科普</span></li>
-        <li class="step-item" data-step="4"><span class="step-num">4</span><span class="step-name">模拟面试</span></li>
-        <li class="step-item" data-step="5"><span class="step-num">5</span><span class="step-name">反馈与迭代</span></li>
+        <li class="step-item active" data-step="1"><span class="step-num">1</span><span class="step-name" data-i18n="step.1">输入材料</span></li>
+        <li class="step-item" data-step="2"><span class="step-num">2</span><span class="step-name" data-i18n="step.2">解析与匹配</span></li>
+        <li class="step-item" data-step="3"><span class="step-num">3</span><span class="step-name" data-i18n="step.3">熟悉度与科普</span></li>
+        <li class="step-item" data-step="4"><span class="step-num">4</span><span class="step-name" data-i18n="step.4">模拟面试</span></li>
+        <li class="step-item" data-step="5"><span class="step-num">5</span><span class="step-name" data-i18n="step.5">反馈与迭代</span></li>
       </ol>
       <div class="sidebar-foot">
         <div class="privacy-note">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-          <span>数据仅存本地浏览器，API Key 不经过第三方服务器</span>
+          <span data-i18n="side.privacy">数据仅存本地浏览器，API Key 不经过第三方服务器</span>
         </div>
       </div>
     </aside>
@@ -65,31 +66,42 @@
       <!-- 阶段 1 -->
       <section class="view active" id="view-1">
         <div class="view-head">
-          <div><h1>输入材料</h1><p>粘贴岗位 JD 和你的简历，或直接载入样例体验完整流程。</p></div>
-          <span class="tag tag-blue">阶段 1 / 5</span>
+          <div><h1 data-i18n="v1.title">输入材料</h1><p data-i18n="v1.sub">粘贴岗位 JD 和你的简历，或直接载入样例体验完整流程。</p></div>
+          <span class="tag tag-blue" data-stage="1">阶段 1 / 5</span>
         </div>
 
         <section class="hero" id="hero">
           <div class="hero-copy">
-            <span class="hero-eyebrow">INTER U · AI 面试演练</span>
-            <h2 class="hero-title">把你的经历，练成面试官愿意听的答案</h2>
-            <p class="hero-sub">贴上岗位 JD 和简历，AI 会逐条比对匹配度、模拟真实追问、校验回答是否经得起深挖，最后给你一份能带走、能反复看的改进报告。</p>
+            <span class="hero-eyebrow" data-i18n="hero.eyebrow">INTER U · AI 面试演练</span>
+            <h2 class="hero-title" data-i18n="hero.title">把你的经历，练成面试官愿意听的答案</h2>
+            <p class="hero-sub" data-i18n="hero.sub">贴上岗位 JD 和简历，AI 会逐条比对匹配度、模拟真实追问、校验回答是否经得起深挖，最后给你一份能带走、能反复看的改进报告。</p>
             <div class="hero-points">
-              <span class="hero-point"><i class="hp-dot"></i>匹配度四维可解释</span>
-              <span class="hero-point"><i class="hp-dot"></i>三层连环追问压力测试</span>
-              <span class="hero-point"><i class="hp-dot"></i>可下载的面试模拟报告</span>
+              <span class="hero-point"><i class="hp-dot"></i><span data-i18n="hero.p1">匹配度四维可解释</span></span>
+              <span class="hero-point"><i class="hp-dot"></i><span data-i18n="hero.p2">三层连环追问压力测试</span></span>
+              <span class="hero-point"><i class="hp-dot"></i><span data-i18n="hero.p3">可下载的面试模拟报告</span></span>
             </div>
           </div>
           <div class="hero-action">
             <button class="btn btn-primary hero-cta" id="btn-hero-sample" type="button">
-              一键载入样例，走通完整流程
+              <span data-i18n="hero.cta">一键载入样例，走通完整流程</span>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
             </button>
-            <p class="hero-hint">无需 API Key · 约 30 秒看完全链路<br>要用自己的真实材料，请在下方粘贴，或到右上角「设置」接入自己的模型</p>
+            <p class="hero-hint" data-i18n-html="hero.hint">无需 API Key · 约 30 秒看完全链路<br>要用自己的真实材料，请在下方粘贴，或到右上角「设置」接入自己的模型</p>
             <div class="hero-trust">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-              材料与 Key 只留在你的浏览器，不经过任何服务器
+              <span data-i18n="hero.trust">材料与 Key 只留在你的浏览器，不经过任何服务器</span>
             </div>
+          </div>
+        </section>
+
+        <section class="card language-gate" id="language-gate">
+          <div class="lang-gate-head">
+            <div><h2 data-i18n="lang.title">选择演练语言</h2><p data-i18n="lang.sub">题目、经历概括、科普、建议、反馈与报告全部使用所选语言；也可以在顶栏随时切换。</p></div>
+            <span class="lang-current" id="lang-current">当前语言：中文</span>
+          </div>
+          <div class="lang-grid">
+            <button class="lang-option active" data-lang="zh" type="button"><strong data-i18n="lang.zh">中文面试</strong><span data-i18n="lang.zh.sub">题目、概括、反馈与报告全部使用简体中文</span></button>
+            <button class="lang-option" data-lang="en" type="button"><strong data-i18n="lang.en">English interview</strong><span data-i18n="lang.en.sub">题目、概括、反馈与报告全部使用英文</span></button>
           </div>
         </section>
 
@@ -97,36 +109,36 @@
           <div class="card">
             <div class="card-head">
               <div class="card-icon icon-blue"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg></div>
-              <div><h2>岗位 JD</h2><p>粘贴正文，或粘贴链接后抓取</p></div>
+              <div><h2 data-i18n="jd.title">岗位 JD</h2><p data-i18n="jd.sub">粘贴正文，或粘贴链接后抓取</p></div>
             </div>
             <div class="company-field">
-              <label for="company-name">目标公司名称 <span>（必填，用于企业认知题与科普，避免把过往公司当成目标公司）</span></label>
-              <input type="text" id="company-name" placeholder="例如：字节跳动、云舟科技">
+              <label for="company-name"><span data-i18n="jd.company">目标公司名称</span> <span data-i18n="jd.company.hint">（必填，用于企业认知题与科普，避免把过往公司当成目标公司）</span></label>
+              <input type="text" id="company-name" placeholder="例如：字节跳动、云舟科技" data-i18n-ph="jd.company.ph">
               <div class="company-research">
                 <div class="research-actions">
-                  <button class="btn btn-secondary" id="btn-search-company" type="button">在线检索公司</button>
-                  <input type="url" id="company-site" placeholder="公司官网 / 介绍页链接（可选）">
-                  <button class="btn btn-ghost" id="btn-fetch-company" type="button">抓取</button>
+                  <button class="btn btn-secondary" id="btn-search-company" data-i18n="jd.search" type="button">在线检索公司</button>
+                  <input type="url" id="company-site" placeholder="公司官网 / 介绍页链接（可选）" data-i18n-ph="jd.site.ph">
+                  <button class="btn btn-ghost" id="btn-fetch-company" data-i18n="jd.fetch" type="button">抓取</button>
                 </div>
-                <textarea id="company-info" rows="3" placeholder="可选：粘贴公司简介 / 官网介绍。填了就优先用它，在线检索会作为补充。"></textarea>
-                <p class="hint" id="company-research-status">检索业务、愿景与偏好候选人特质；找不到公开资料时请粘贴官网介绍。所有检索都在你的浏览器里发起。</p>
+                <textarea id="company-info" rows="3" placeholder="可选：粘贴公司简介 / 官网介绍。填了就优先用它，在线检索会作为补充。" data-i18n-ph="jd.info.ph"></textarea>
+                <p class="hint" id="company-research-status" data-i18n="jd.research.hint">检索业务、愿景与偏好候选人特质；找不到公开资料时请粘贴官网介绍。所有检索都在你的浏览器里发起。</p>
                 <div id="company-profile" class="hidden"></div>
               </div>
             </div>
             <div class="input-tabs" data-group="jd">
-              <button class="input-tab active" data-tab="text" type="button">粘贴文本</button>
-              <button class="input-tab" data-tab="link" type="button">岗位链接</button>
+              <button class="input-tab active" data-tab="text" data-i18n="jd.tab.text" type="button">粘贴文本</button>
+              <button class="input-tab" data-tab="link" data-i18n="jd.tab.link" type="button">岗位链接</button>
             </div>
             <div class="input-pane active" data-pane="jd-text">
-              <textarea id="jd-text" placeholder="把岗位描述粘贴到这里，越完整效果越好……"></textarea>
+              <textarea id="jd-text" placeholder="把岗位描述粘贴到这里，越完整效果越好……" data-i18n-ph="jd.text.ph"></textarea>
             </div>
             <div class="input-pane" data-pane="jd-link">
-              <input type="url" id="jd-link" placeholder="https://… 招聘页面链接">
+              <input type="url" id="jd-link" placeholder="https://… 招聘页面链接" data-i18n-ph="jd.link.ph">
               <div class="link-actions">
-                <button class="btn btn-secondary" id="btn-fetch-link" type="button">抓取页面正文</button>
-                <span class="hint" id="jd-link-status">抓取成功会自动填入「粘贴文本」</span>
+                <button class="btn btn-secondary" id="btn-fetch-link" data-i18n="jd.link.fetch" type="button">抓取页面正文</button>
+                <span class="hint" id="jd-link-status" data-i18n="jd.link.status">抓取成功会自动填入「粘贴文本」</span>
               </div>
-              <p class="hint">多数招聘站禁止跨域读取，抓取失败时请把 JD 正文复制到「粘贴文本」。链接本身不会被当作 JD 内容解析。</p>
+              <p class="hint" data-i18n="jd.link.hint">多数招聘站禁止跨域读取，抓取失败时请把 JD 正文复制到「粘贴文本」。链接本身不会被当作 JD 内容解析。</p>
             </div>
             <div class="card-foot"><span class="counter" id="jd-counter">0 字</span></div>
           </div>
@@ -134,23 +146,23 @@
           <div class="card">
             <div class="card-head">
               <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
-              <div><h2>简历 / 领英</h2><p>粘贴履历文本或上传简历文件</p></div>
+              <div><h2 data-i18n="resume.title">简历 / 领英</h2><p data-i18n="resume.sub">粘贴履历文本或上传简历文件</p></div>
             </div>
             <div class="input-tabs" data-group="resume">
-              <button class="input-tab active" data-tab="text" type="button">粘贴文本</button>
-              <button class="input-tab" data-tab="file" type="button">上传文件</button>
+              <button class="input-tab active" data-tab="text" data-i18n="jd.tab.text" type="button">粘贴文本</button>
+              <button class="input-tab" data-tab="file" data-i18n="resume.tab.file" type="button">上传文件</button>
             </div>
             <div class="input-pane active" data-pane="resume-text">
-              <textarea id="resume-text" placeholder="粘贴简历内容或领英个人资料，包含实习/工作经历、项目、技能……"></textarea>
+              <textarea id="resume-text" placeholder="粘贴简历内容或领英个人资料，包含实习/工作经历、项目、技能……" data-i18n-ph="resume.text.ph"></textarea>
             </div>
             <div class="input-pane" data-pane="resume-file">
               <label class="dropzone" for="resume-file-input">
                 <input type="file" id="resume-file-input" accept=".txt,.md,.pdf,.docx">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-                <span>点击选择简历文件</span>
-                <small>TXT / MD / PDF / DOCX，自动提取正文</small>
+                <span data-i18n="resume.drop">点击选择简历文件</span>
+                <small data-i18n="resume.drop.sub">TXT / MD / PDF / DOCX，自动提取正文</small>
               </label>
-              <p class="hint" id="resume-file-name">纯文本简历直接读取；PDF / DOCX 在浏览器本地解析，文件不会上传。扫描件 PDF 无文字层时请用粘贴文本。</p>
+              <p class="hint" id="resume-file-name" data-i18n="resume.file.hint">纯文本简历直接读取；PDF / DOCX 在浏览器本地解析，文件不会上传。扫描件 PDF 无文字层时请用粘贴文本。</p>
             </div>
             <div class="card-foot"><span class="counter" id="resume-counter">0 字</span></div>
           </div>
@@ -159,7 +171,7 @@
         <div class="action-bar">
           <span class="action-note" id="input-note">至少需要 JD 和简历各一份材料</span>
           <button class="btn btn-primary" id="btn-analyze" type="button" disabled>
-            开始解析与匹配
+            <span data-i18n="btn.analyze">开始解析与匹配</span>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
         </div>
@@ -168,8 +180,8 @@
       <!-- 阶段 2 -->
       <section class="view" id="view-2">
         <div class="view-head">
-          <div><h1>解析与匹配</h1><p>AI 正在提取你的过往经历，并与岗位要求逐项比对。</p></div>
-          <span class="tag tag-blue">阶段 2 / 5</span>
+          <div><h1 data-i18n="v2.title">解析与匹配</h1><p data-i18n="v2.sub">AI 正在提取你的过往经历，并与岗位要求逐项比对。</p></div>
+          <span class="tag tag-blue" data-stage="2">阶段 2 / 5</span>
         </div>
         <div class="card" id="parse-card">
           <div class="loading-block" id="parse-loading">
@@ -182,8 +194,8 @@
             <div class="data-source" id="data-source"></div>
             <div class="inline-api hidden" id="inline-api">
               <div class="inline-api-head">
-                <strong>接入你的模型 API Key</strong>
-                <span>填写后立即用新模型重新解析；Key 只保存在本机浏览器</span>
+                <strong data-i18n="inline.head">接入你的模型 API Key</strong>
+                <span data-i18n="inline.sub">填写后立即用新模型重新解析；Key 只保存在本机浏览器</span>
               </div>
               <div class="inline-api-row">
                 <select id="inline-provider" aria-label="模型服务商">
@@ -192,33 +204,33 @@
                   <option value="anthropic">Claude</option>
                   <option value="mock">Mock 演示（无需 Key）</option>
                 </select>
-                <input type="password" id="inline-api-key" placeholder="API Key（sk-…）" autocomplete="off">
-                <input type="text" id="inline-model" placeholder="模型名称（可选）">
-                <button class="btn btn-primary" id="btn-inline-save" type="button">保存并重新解析</button>
-                <button class="btn btn-ghost" id="btn-inline-cancel" type="button">取消</button>
+                <input type="password" id="inline-api-key" placeholder="API Key（sk-…）" autocomplete="off" data-i18n-ph="inline.key.ph">
+                <input type="text" id="inline-model" placeholder="模型名称（可选）" data-i18n-ph="inline.model.ph">
+                <button class="btn btn-primary" id="btn-inline-save" data-i18n="inline.save" type="button">保存并重新解析</button>
+                <button class="btn btn-ghost" id="btn-inline-cancel" data-i18n="inline.cancel" type="button">取消</button>
               </div>
-              <p class="hint">请求从你的浏览器直连模型厂商，不经过 Inter U 的服务器。也可到右上角「设置」更换模型。</p>
+              <p class="hint" data-i18n="inline.hint">请求从你的浏览器直连模型厂商，不经过 Inter U 的服务器。也可到右上角「设置」更换模型。</p>
             </div>
             <div class="ats-preview" id="ats-preview"></div>
             <div class="ats-summary" id="ats-summary"></div>
             <details class="ats-details" id="ats-details">
-              <summary>展开四维明细、能力雷达图与缺失关键词</summary>
+              <summary data-i18n="ats.details">展开四维明细、能力雷达图与缺失关键词</summary>
               <div class="card score-detail">
-                <h3>评分明细</h3>
+                <h3 data-i18n="score.detail">评分明细</h3>
                 <div id="score-breakdown"></div>
               </div>
               <div class="gap-layout">
                 <div class="card radar-card">
                   <div class="card-head">
                     <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M12 7 7 10v5l5 3 5-3v-5l-5-3z"/></svg></div>
-                    <div><h2>能力雷达图</h2><p>四维得分越低，越靠图形中心</p></div>
+                    <div><h2 data-i18n="radar.title">能力雷达图</h2><p data-i18n="radar.sub">四维得分越低，越靠图形中心</p></div>
                   </div>
                   <div id="radar-chart"></div>
                 </div>
                 <div class="card missing-card">
                   <div class="card-head">
                     <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
-                    <div><h2>缺失的关键词</h2><p>这些是 JD 明确要求、简历中没有体现的</p></div>
+                    <div><h2 data-i18n="missing.title">缺失的关键词</h2><p data-i18n="missing.sub">这些是 JD 明确要求、简历中没有体现的</p></div>
                   </div>
                   <div id="missing-keywords"></div>
                 </div>
@@ -226,17 +238,17 @@
               <div class="card advice-card hidden" id="advice-card">
                 <div class="advice-head">
                   <div class="card-icon icon-amber"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 2 20h20L12 3z"/><path d="M12 9v5m0 3h.01"/></svg></div>
-                  <div><h3>简历优化建议</h3><p>以下问题会拉低 ATS 通过率，建议修改后再进入面试</p></div>
+                  <div><h3 data-i18n="advice.title">简历优化建议</h3><p data-i18n="advice.sub">以下问题会拉低 ATS 通过率，建议修改后再进入面试</p></div>
                 </div>
                 <div id="advice-list"></div>
                 <div class="action-bar">
-                  <button class="btn btn-secondary" id="btn-copy-advice" type="button">复制建议</button>
+                  <button class="btn btn-secondary" id="btn-copy-advice" data-i18n="advice.copy" type="button">复制建议</button>
                 </div>
               </div>
             </details>
             <div class="action-bar">
-              <button class="btn btn-ghost" id="btn-back-2" type="button">返回修改材料</button>
-              <button class="btn btn-primary" id="btn-to-mode" type="button">进入面试准备 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button class="btn btn-ghost" id="btn-back-2" data-i18n="btn.back2" type="button">返回修改材料</button>
+              <button class="btn btn-primary" id="btn-to-mode" type="button"><span data-i18n="btn.to.mode">进入面试准备</span> <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </div>
           </div>
         </div>
@@ -245,41 +257,41 @@
       <!-- 阶段 3 -->
       <section class="view" id="view-3">
         <div class="view-head">
-          <div><h1>熟悉度与科普</h1><p>先确认你对岗位和公司的了解程度，再决定是直接开练还是先补基础。</p></div>
-          <span class="tag tag-blue">阶段 3 / 5</span>
+          <div><h1 data-i18n="v3.title">熟悉度与科普</h1><p data-i18n="v3.sub">先确认你对岗位和公司的了解程度，再决定是直接开练还是先补基础。</p></div>
+          <span class="tag tag-blue" data-stage="3">阶段 3 / 5</span>
         </div>
         <div class="card hidden" id="company-insight-card">
           <div class="card-head">
             <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
-            <div><h2>目标公司速览</h2><p>在线检索 + JD 推断，附信息来源与可信度标注</p></div>
+            <div><h2 data-i18n="insight.title">目标公司速览</h2><p data-i18n="insight.sub">在线检索 + JD 推断，附信息来源与可信度标注</p></div>
           </div>
           <div id="company-insight-body"></div>
         </div>
         <div class="card" id="mode-card">
-          <h3>你对这个岗位和公司的了解程度？</h3>
+          <h3 data-i18n="mode.title">你对这个岗位和公司的了解程度？</h3>
           <div class="mode-grid">
             <button class="mode-option" data-mode="unfamiliar" type="button">
               <span class="mode-icon">?</span>
-              <strong>完全不了解</strong>
-              <span>先由 AI 讲解岗位、公司背景与常见考察点</span>
+              <strong data-i18n="mode.unfamiliar">完全不了解</strong>
+              <span data-i18n="mode.unfamiliar.sub">先由 AI 讲解岗位、公司背景与常见考察点</span>
             </button>
             <button class="mode-option" data-mode="familiar" type="button">
               <span class="mode-icon">✓</span>
-              <strong>有一定了解</strong>
-              <span>跳过科普，直接进入模拟面试</span>
+              <strong data-i18n="mode.familiar">有一定了解</strong>
+              <span data-i18n="mode.familiar.sub">跳过科普，直接进入模拟面试</span>
             </button>
           </div>
         </div>
         <div class="card hidden" id="briefing-card">
           <div class="card-head">
             <div class="card-icon icon-purple"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5a2.5 2.5 0 0 1 2.5 2V5.5z"/></svg></div>
-            <div><h2>岗位与公司速览</h2><p>先建立基础认知，再开始演练</p></div>
+            <div><h2 data-i18n="briefing.title">岗位与公司速览</h2><p data-i18n="briefing.sub">先建立基础认知，再开始演练</p></div>
           </div>
           <div id="briefing-content" class="prose"></div>
           <div class="mini-quiz hidden" id="mini-probe"></div>
           <div class="action-bar">
-            <button class="btn btn-ghost" id="btn-back-3" type="button">重新选择</button>
-            <button class="btn btn-primary" id="btn-to-interview" type="button">开始模拟面试 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            <button class="btn btn-ghost" id="btn-back-3" data-i18n="btn.back3" type="button">重新选择</button>
+            <button class="btn btn-primary" id="btn-to-interview" type="button"><span data-i18n="btn.to.interview">开始模拟面试</span> <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
           </div>
         </div>
       </section>
@@ -287,8 +299,8 @@
       <!-- 阶段 4 -->
       <section class="view" id="view-4">
         <div class="view-head">
-          <div><h1>模拟面试</h1><p>问题按你的履历与 JD 实时生成，逐题作答，答完即评。</p></div>
-          <span class="tag tag-blue">阶段 4 / 5</span>
+          <div><h1 data-i18n="v4.title">模拟面试</h1><p data-i18n="v4.sub">问题按你的履历与 JD 实时生成，逐题作答，答完即评。</p></div>
+          <span class="tag tag-blue" data-stage="4">阶段 4 / 5</span>
         </div>
         <div class="interview-layout">
           <div class="card question-card">
@@ -302,19 +314,19 @@
           </div>
           <div class="card answer-card">
             <div class="answer-label-row">
-              <label for="answer-text">你的回答</label>
+              <label for="answer-text" data-i18n="answer.label">你的回答</label>
               <button class="btn btn-ghost voice-btn" id="btn-voice" type="button" title="语音输入">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-                <span id="voice-label">语音输入</span>
+                <span id="voice-label" data-i18n="voice.label">语音输入</span>
               </button>
             </div>
-            <textarea id="answer-text" placeholder="像真实面试一样作答。建议用 STAR 结构：情境、任务、行动、结果……也可以点右上角用语音回答。"></textarea>
+            <textarea id="answer-text" placeholder="像真实面试一样作答。建议用 STAR 结构：情境、任务、行动、结果……也可以点右上角用语音回答。" data-i18n-ph="answer.ph"></textarea>
             <div class="answer-foot">
               <span class="counter" id="answer-counter">0 字</span>
               <div class="answer-actions">
-                <button class="btn btn-ghost" id="btn-back-4" type="button">上一步</button>
-                <button class="btn btn-ghost" id="btn-skip-question" type="button">跳过此题</button>
-                <button class="btn btn-primary" id="btn-submit-answer" type="button" disabled>提交回答</button>
+                <button class="btn btn-ghost" id="btn-back-4" data-i18n="btn.back4" type="button">上一步</button>
+                <button class="btn btn-ghost" id="btn-skip-question" data-i18n="btn.skip" type="button">跳过此题</button>
+                <button class="btn btn-primary" id="btn-submit-answer" data-i18n="btn.submit" type="button" disabled>提交回答</button>
               </div>
             </div>
           </div>
@@ -324,13 +336,13 @@
       <!-- 阶段 5 -->
       <section class="view" id="view-5">
         <div class="view-head">
-          <div><h1>反馈与迭代</h1><p>逐维度点评你的回答，并给出可执行的改进方向。</p></div>
-          <span class="tag tag-blue">阶段 5 / 5</span>
+          <div><h1 data-i18n="v5.title">反馈与迭代</h1><p data-i18n="v5.sub">逐维度点评你的回答，并给出可执行的改进方向。</p></div>
+          <span class="tag tag-blue" data-stage="5">阶段 5 / 5</span>
         </div>
         <div class="feedback-layout">
           <div class="card feedback-card">
             <div class="feedback-head">
-              <div><h2 id="feedback-title">本题反馈</h2><p id="feedback-question"></p></div>
+              <div><h2 id="feedback-title" data-i18n="feedback.title">本题反馈</h2><p id="feedback-question"></p></div>
               <div class="score-badge" id="feedback-score">--</div>
             </div>
             <div id="feedback-body"></div>
@@ -338,7 +350,7 @@
           <div class="card suggest-card" id="suggest-card">
             <div class="card-head">
               <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg></div>
-              <div><h2>AI 建议这样回答</h2><p>按背景 / 任务 / 行动 / 结果分点拆解，并给出一版可直接讲的完整回答</p></div>
+              <div><h2 data-i18n="suggest.title">AI 建议这样回答</h2><p data-i18n="suggest.sub">按背景 / 任务 / 行动 / 结果分点拆解，并给出一版可直接讲的完整回答</p></div>
             </div>
             <div id="suggest-body"></div>
           </div>
@@ -346,7 +358,7 @@
         <div class="card verify-card" id="verify-card">
           <div class="card-head">
             <div class="card-icon icon-teal"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <div><h2>回答与简历对账</h2><p>只核对可验证的事实：数字、时间、公司与角色，不评价表达</p></div>
+            <div><h2 data-i18n="verify.title">回答与简历对账</h2><p data-i18n="verify.sub">只核对可验证的事实：数字、时间、公司与角色，不评价表达</p></div>
             <span class="tag tag-green" id="verify-risk">检测中</span>
           </div>
           <div id="verify-body"></div>
@@ -355,32 +367,32 @@
         <div class="card challenge-card" id="challenge-card">
           <div class="card-head">
             <div class="card-icon icon-coral"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v18M5 8l7-5 7 5M5 16l7-5 7 5"/></svg></div>
-            <div><h2>连环追问压力测试</h2><p>三层递进追问，检验你的回答经不经得起深挖</p></div>
+            <div><h2 data-i18n="challenge.title">连环追问压力测试</h2><p data-i18n="challenge.sub">三层递进追问，检验你的回答经不经得起深挖</p></div>
             <span class="tag tag-blue" id="challenge-progress">0 / 3</span>
           </div>
           <div id="challenge-body"></div>
         </div>
 
         <div class="action-bar">
-          <button class="btn btn-ghost" id="btn-back-5" type="button">上一步：重新作答</button>
-          <button class="btn btn-ghost" id="btn-restart" type="button">重新开始</button>
-          <button class="btn btn-secondary" id="btn-try-again" type="button">按建议再答一次</button>
-          <button class="btn btn-secondary hidden" id="btn-generate-report" type="button">生成完整报告</button>
-          <button class="btn btn-primary" id="btn-next-question" type="button">下一题 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+          <button class="btn btn-ghost" id="btn-back-5" data-i18n="btn.back5" type="button">上一步：重新作答</button>
+          <button class="btn btn-ghost" id="btn-restart" data-i18n="btn.restart" type="button">重新开始</button>
+          <button class="btn btn-secondary" id="btn-try-again" data-i18n="btn.tryagain" type="button">按建议再答一次</button>
+          <button class="btn btn-secondary hidden" id="btn-generate-report" data-i18n="btn.report" type="button">生成完整报告</button>
+          <button class="btn btn-primary" id="btn-next-question" type="button"><span data-i18n="btn.next">下一题</span> <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
         </div>
       </section>
 
       <!-- 完整报告 -->
       <section class="view" id="view-report">
         <div class="view-head">
-          <div><h1>面试模拟报告</h1><p>逐题复盘与可执行改进计划，可下载保存或打印成 PDF。</p></div>
-          <button class="btn btn-ghost" id="btn-back-from-report" type="button">返回演练结果</button>
+          <div><h1 data-i18n="report.title">面试模拟报告</h1><p data-i18n="report.sub">逐题复盘与可执行改进计划，可下载保存或打印成 PDF。</p></div>
+          <button class="btn btn-ghost" id="btn-back-from-report" data-i18n="btn.back.report" type="button">返回演练结果</button>
         </div>
         <div id="report-content"></div>
         <div class="action-bar">
-          <button class="btn btn-ghost" id="btn-restart-from-report" type="button">重新演练</button>
-          <button class="btn btn-secondary" id="btn-print-report" type="button">打印 / 存为 PDF</button>
-          <button class="btn btn-primary" id="btn-download-report" type="button">下载 HTML 报告</button>
+          <button class="btn btn-ghost" id="btn-restart-from-report" data-i18n="btn.restart.report" type="button">重新演练</button>
+          <button class="btn btn-secondary" id="btn-print-report" data-i18n="btn.print" type="button">打印 / 存为 PDF</button>
+          <button class="btn btn-primary" id="btn-download-report" data-i18n="btn.download" type="button">下载 HTML 报告</button>
         </div>
       </section>
 
@@ -392,34 +404,34 @@
 <div class="modal-overlay hidden" id="settings-modal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-head">
-      <div><h2 id="settings-title">模型设置</h2><p>选择模型并填入你自己的 API Key（BYOK）</p></div>
+      <div><h2 id="settings-title" data-i18n="settings.title">模型设置</h2><p data-i18n="settings.sub">选择模型并填入你自己的 API Key（BYOK）</p></div>
       <button class="btn btn-ghost icon-btn" id="btn-close-settings" type="button" aria-label="关闭">×</button>
     </div>
     <div class="modal-body">
       <div class="setting-block">
-        <label>主模型</label>
+        <label data-i18n="settings.main">主模型</label>
         <div class="provider-grid" id="provider-grid">
-          <button class="provider-option active" data-provider="mock" type="button"><strong>Mock</strong><span>零成本演示</span></button>
-          <button class="provider-option" data-provider="deepseek" type="button"><strong>DeepSeek</strong><span>兼容 OpenAI</span></button>
-          <button class="provider-option" data-provider="openai" type="button"><strong>OpenAI</strong><span>GPT 系列</span></button>
-          <button class="provider-option" data-provider="anthropic" type="button"><strong>Claude</strong><span>Anthropic</span></button>
+          <button class="provider-option active" data-provider="mock" type="button"><strong>Mock</strong><span data-i18n="settings.mock.sub">零成本演示</span></button>
+          <button class="provider-option" data-provider="deepseek" type="button"><strong>DeepSeek</strong><span data-i18n="settings.deepseek.sub">兼容 OpenAI</span></button>
+          <button class="provider-option" data-provider="openai" type="button"><strong>OpenAI</strong><span data-i18n="settings.openai.sub">GPT 系列</span></button>
+          <button class="provider-option" data-provider="anthropic" type="button"><strong>Claude</strong><span data-i18n="settings.claude.sub">Anthropic</span></button>
         </div>
         <div class="field-row">
           <div class="field">
-            <label for="api-key">API Key</label>
-            <input type="password" id="api-key" placeholder="sk-…（Mock 模式无需填写）" autocomplete="off">
+            <label for="api-key" data-i18n="settings.key">API Key</label>
+            <input type="password" id="api-key" placeholder="sk-…（Mock 模式无需填写）" autocomplete="off" data-i18n-ph="settings.key.ph">
           </div>
           <div class="field">
-            <label for="model-name">模型名称</label>
-            <input type="text" id="model-name" placeholder="如 deepseek-chat / gpt-4o-mini">
+            <label for="model-name" data-i18n="settings.model">模型名称</label>
+            <input type="text" id="model-name" placeholder="如 deepseek-chat / gpt-4o-mini" data-i18n-ph="settings.model.ph">
           </div>
         </div>
-        <p class="hint">Key 仅保存在本机浏览器 localStorage，请求直连模型厂商，不经过任何中间服务器。分析页也可以直接点引擎标签就地配置。</p>
+        <p class="hint" data-i18n="settings.hint">Key 仅保存在本机浏览器 localStorage，请求直连模型厂商，不经过任何中间服务器。分析页也可以直接点引擎标签就地配置。</p>
       </div>
     </div>
     <div class="modal-foot">
-      <button class="btn btn-ghost" id="btn-clear-keys" type="button">清除本地数据</button>
-      <div><button class="btn btn-secondary" id="btn-cancel-settings" type="button">取消</button><button class="btn btn-primary" id="btn-save-settings" type="button">保存设置</button></div>
+      <button class="btn btn-ghost" id="btn-clear-keys" data-i18n="btn.clear" type="button">清除本地数据</button>
+      <div><button class="btn btn-secondary" id="btn-cancel-settings" data-i18n="btn.cancel" type="button">取消</button><button class="btn btn-primary" id="btn-save-settings" data-i18n="btn.save" type="button">保存设置</button></div>
     </div>
   </div>
 </div>
@@ -428,14 +440,14 @@
 <div class="modal-overlay hidden" id="voice-help-modal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="voice-help-title">
     <div class="modal-head">
-      <div><h2 id="voice-help-title">语音输入需要设置</h2><p id="voice-help-sub">按下面的步骤处理后再试，也可以直接手动输入</p></div>
+      <div><h2 id="voice-help-title" data-i18n="voice.help.title">语音输入需要设置</h2><p id="voice-help-sub" data-i18n="voice.help.sub">按下面的步骤处理后再试，也可以直接手动输入</p></div>
       <button class="btn btn-ghost icon-btn" id="btn-voice-close" type="button" aria-label="关闭">×</button>
     </div>
     <div class="modal-body">
       <div class="voice-help-body" id="voice-help-body"></div>
       <div class="voice-help-actions">
-        <button class="btn btn-secondary" id="btn-voice-typing" type="button">改用键盘输入</button>
-        <button class="btn btn-primary" id="btn-voice-retry" type="button">我已设置，重试语音</button>
+        <button class="btn btn-secondary" id="btn-voice-typing" data-i18n="voice.typing" type="button">改用键盘输入</button>
+        <button class="btn btn-primary" id="btn-voice-retry" data-i18n="voice.retry" type="button">我已设置，重试语音</button>
       </div>
     </div>
   </div>

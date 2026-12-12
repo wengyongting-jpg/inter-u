@@ -178,7 +178,8 @@ async function runMaterialChecks() {
   check('经历不含姓名与联系方式', !exp.includes('李明') && !exp.includes('13900001111') &&
     !exp.includes('liming@example.com') && !exp.includes('微信号'));
   check('经历不含教育与技能行', !exp.includes('统计学 硕士') && !exp.includes('SQL、Python、Tableau'));
-  check('经历保留整段动作与结果', /星图电商[^\n]*：/.test(exp) && exp.includes('转化率提升 9%'));
+  check('经历概括保留真实结果数字', /星图电商[^\n]*：/.test(exp) && exp.includes('9%'));
+  check('中文模式概括不夹带英文句子碎片', !exp.includes('Conducted') && !exp.includes('customer interviews') && !exp.includes('stakeholders'));
   q('#btn-analyze').click();
   await wait(1600);
   check('解析来源不再标为样例', !q('#data-source').textContent.includes('内置样例简历'));
@@ -216,13 +217,14 @@ async function runMaterialChecks() {
   const enJd = w.InterUData.samples.jd;
   const enParsed = await w.InterUData.mock.call('parse', { jd: enJd, resume: enResume });
   const enExp = enParsed.experiences.join('\n');
-  check('英文简历整段识别经历', enExp.includes('Acme Technologies') && enExp.includes('customer interviews') &&
+  check('英文简历整段识别经历', enExp.includes('Acme Technologies') && enExp.includes('客户访谈') &&
     enExp.includes('18%'), enExp.slice(0, 100));
   check('英文简历排除个人信息与章节标题', !enExp.includes('john.smith') && !enExp.includes('University of X') &&
     !enExp.includes('Responsibilities') && !enExp.includes('Skills:'));
   const enQ = await w.InterUData.mock.call('questions', { jd: enJd, parse: enParsed, company: 'Acme' });
   check('面试题引用完整经历而非章节标题', enQ.questions[0].title.includes('Acme Technologies') &&
-    enQ.questions[0].title.includes('customer interviews') && !enQ.questions[0].title.includes('Responsibilities'));
+    enQ.questions[0].title.includes('客户访谈') && !enQ.questions[0].title.includes('Responsibilities'));
+  check('中文题目不中英混用', !/\b(turned|stakeholders|business rules|product|and|iteration)\b/.test(enQ.questions[0].title));
   check('经历被概括理解而非逐字复制', enExp.includes('我') && enExp.includes('客户访谈') &&
     !enExp.includes('Conducted 15 customer interviews to identify onboarding pain points'));
   check('英文经历无截断词句', !enExp.includes('…') && !enQ.questions[0].title.includes('…'));
@@ -463,8 +465,8 @@ async function run() {
   await wait(700);
   check('AI 建议卡可见', !$('#suggest-card').classList.contains('hidden'));
   check('STAR 分点渲染', $('#suggest-body').querySelectorAll('.star-row').length === 4);
-  check('参考回答基于真实经历', $('#suggest-body').textContent.includes('课程预约') &&
-    $('#suggest-body').textContent.includes('15%'));
+  check('参考回答基于真实经历', $('#suggest-body').textContent.includes('15%') &&
+    $('#suggest-body').textContent.includes('我'));
   check('参考回答不是占位模板', !$('#suggest-body').textContent.includes('《') &&
     $('#suggest-body').querySelectorAll('mark').length === 0 &&
     !$('#suggest-body').textContent.includes('你简历里的某个项目'));
@@ -584,10 +586,87 @@ async function run() {
   await runMaterialChecks();
   await runCompanyChecks();
   await runVoiceErrorChecks();
+  await runLanguageChecks();
 
   const failed = results.filter((r) => !r.ok);
   console.log('\n总计 ' + results.length + ' 项，通过 ' + (results.length - failed.length) + ' 项，失败 ' + failed.length + ' 项');
   process.exit(failed.length ? 1 : 0);
+}
+
+
+// 独立 DOM：语言关卡、70 分通过线与英文模式全流程
+async function runLanguageChecks() {
+  const dom3 = new JSDOM(html, {
+    runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true
+  });
+  const w = dom3.window, d = w.document;
+  w.scrollTo = () => {};
+  w.confirm = () => true;
+  ['providers.js', 'mock-data.js', 'app.js'].forEach((f) => {
+    w.eval(fs.readFileSync(path.join(__dirname, 'assets', f), 'utf8'));
+  });
+  d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  await wait(300);
+  const q = (s) => d.querySelector(s);
+
+  check('语言关卡与顶栏切换存在', !!q('#language-gate') && !!q('[data-lang="zh"]') &&
+    !!q('[data-lang="en"]') && !!q('#btn-lang'));
+  check('默认中文模式', q('#btn-lang').textContent === '中' &&
+    q('#lang-current').textContent.includes('中文'));
+  check('语言选项默认选中中文', q('[data-lang="zh"]').classList.contains('active'));
+
+  q('#btn-sample').click();
+  q('#btn-analyze').click();
+  await wait(1600);
+  const ats = q('#ats-preview').textContent;
+  check('通过线提高到 70', !ats.includes('≥60') && !ats.includes('<60') &&
+    (ats.includes('70') || ats.includes('85')), ats.slice(0, 90));
+  check('未达稳妥线自动展开明细与缺口', q('#ats-details').open === true);
+  check('未达稳妥线给出优化建议', !q('#advice-card').classList.contains('hidden'));
+  await wait(700);
+  check('优化建议条目生成', q('#advice-list').children.length >= 3);
+  check('低分/擦边提示继续优化', /70|浮动/.test(q('#ats-summary').textContent));
+
+  q('[data-lang="en"]').click();
+  await wait(40);
+  check('切换后界面为英文', q('#view-1 h1').textContent === 'Input materials' &&
+    q('#btn-lang').textContent === 'EN');
+  check('语言偏好持久化', w.localStorage.getItem('interu.lang') === 'en');
+  check('切换后回到材料页', q('#view-1').classList.contains('active'));
+  check('语言选项高亮同步', q('[data-lang="en"]').classList.contains('active'));
+
+  q('#btn-analyze').click();
+  await wait(1600);
+  check('英文模式 ATS 文案', q('#ats-preview').textContent.includes('ATS pass rate'));
+  check('英文模式评分明细', q('#score-breakdown').textContent.includes('Weight'));
+  q('#btn-to-mode').click();
+  await wait(30);
+  q('[data-mode="familiar"]').click();
+  await wait(30);
+  check('英文考察范围按重要度归纳', q('#briefing-content').textContent.includes('ranked by importance') &&
+    q('#briefing-content').querySelectorAll('.focus-list li').length >= 2);
+  q('#btn-to-interview').click();
+  await wait(900);
+  const title = q('#q-title').textContent;
+  check('英文模式题目为纯英文', /[A-Za-z]/.test(title) && !/[\u4e00-\u9fa5]/.test(title), title.slice(0, 80));
+  check('英文模式题目提示为英文', !/[\u4e00-\u9fa5]/.test(q('#q-hint').textContent));
+  check('英文模式题目进度英文', q('#q-progress').textContent.includes('Question'));
+
+  q('#answer-text').value = 'At the time I owned the reporting module. My task was to cut reporting time. First I pulled data in SQL; then I automated the pipeline; finally the metric improved by 15%.';
+  q('#answer-text').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#btn-submit-answer').click();
+  await wait(1600);
+  check('英文反馈为纯英文', q('#feedback-title').textContent.includes('Feedback') &&
+    !/[\u4e00-\u9fa5]/.test(q('#feedback-body').textContent));
+  await wait(700);
+  check('英文 STAR 分点', q('#suggest-body').querySelectorAll('.star-row').length === 4 &&
+    q('#suggest-body').textContent.includes('Context'));
+  check('英文参考回答不含中文', !/[\u4e00-\u9fa5]/.test(q('#suggest-body').textContent));
+
+  q('#btn-lang').click();
+  await wait(40);
+  check('可切回中文', q('#view-1 h1').textContent === '输入材料' &&
+    w.localStorage.getItem('interu.lang') === 'zh');
 }
 
 run().catch((e) => { console.error('测试异常:', e); process.exit(1); });
