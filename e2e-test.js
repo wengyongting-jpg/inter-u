@@ -24,6 +24,35 @@ if (!window.navigator.clipboard) {
   window.eval(code);
 });
 
+// DOCX 测试样本：构造一个只含 word/document.xml 的最小 ZIP（存储模式，无需解压）
+function makeDocx(xmlText) {
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="x"><w:body><w:p><w:t>' +
+    xmlText + '</w:t></w:p></w:body></w:document>';
+  const name = Buffer.from('word/document.xml');
+  const data = Buffer.from(xml);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(0, 8);
+  local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(name.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt32LE(data.length, 20);
+  central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(name.length, 28);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(central.length, 12);
+  eocd.writeUInt32LE(local.length + name.length + data.length, 16);
+  return Buffer.concat([local, name, data, central, name, eocd]);
+}
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const $ = (s) => document.querySelector(s);
 const results = [];
@@ -56,17 +85,55 @@ async function runMaterialChecks() {
   check('解析页显示实际使用的简历', ds.includes('内置样例简历') && ds.includes('本地演示引擎'));
   check('解析页提示可换成自己的简历', ds.includes('换成你自己的简历'));
 
-  // 2) PDF 上传必须被明确拒绝，不能把乱码塞进简历
+  // 2) JD 文件上传入口已移除
+  check('JD 不支持文件上传', !q('#jd-file-input') && !q('[data-group="jd"] [data-tab="file"]'));
+  check('简历文件支持 PDF/DOCX', (q('#resume-file-input').getAttribute('accept') || '').includes('.pdf') &&
+    (q('#resume-file-input').getAttribute('accept') || '').includes('.docx'));
+
+  // 3) PDF 上传走本地解析并填入正文（用桩模拟 pdf.js，验证应用侧链路）
   q('#btn-back-2').click();
   await wait(30);
   const fileInput = q('#resume-file-input');
-  Object.defineProperty(fileInput, 'files', { configurable: true, value: [{ name: 'my_cv.pdf' }] });
+  w.pdfjsLib = {
+    GlobalWorkerOptions: {},
+    getDocument: () => ({ promise: Promise.resolve({
+      numPages: 1,
+      getPage: () => Promise.resolve({ getTextContent: () => Promise.resolve({ items: [
+        { str: '王华', transform: [0, 0, 0, 0, 0, 700] },
+        { str: '字节跳动 产品经理实习', transform: [0, 0, 0, 0, 0, 680] },
+        { str: '用 SQL 搭建指标看板，效率提升 40%', transform: [0, 0, 0, 0, 0, 660] }
+      ] }) })
+    }) })
+  };
+  Object.defineProperty(fileInput, 'files', { configurable: true, value: [{
+    name: '王华简历.pdf', arrayBuffer: () => Promise.resolve(new ArrayBuffer(8))
+  }] });
+  fileInput.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await wait(120);
+  check('PDF 上传解析为正文', q('#resume-text').value.includes('字节跳动') &&
+    q('#resume-text').value.includes('SQL 搭建指标看板'));
+  check('PDF 解析标注来源', q('#input-note').textContent.includes('王华简历.pdf'));
+  check('PDF 解析给出核对提示', q('#resume-file-name').textContent.includes('可在「粘贴文本」里核对'));
+
+  // 4) DOCX 上传走本地 ZIP 解析并填入正文
+  const docxBuffer = makeDocx('赵敏 清华大学 腾讯产品经理实习 用 Python 分析用户留存，30 天内提升 12 个百分点，并推动跨部门协作落地');
+  w.TextDecoder = require('util').TextDecoder;
+  Object.defineProperty(fileInput, 'files', { configurable: true, value: [{
+    name: '赵敏简历.docx', arrayBuffer: () => Promise.resolve(Uint8Array.from(docxBuffer).buffer)
+  }] });
+  fileInput.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await wait(120);
+  check('DOCX 上传解析为正文', q('#resume-text').value.includes('赵敏') &&
+    q('#resume-text').value.includes('留存'));
+  check('DOCX 解析标注来源', q('#input-note').textContent.includes('赵敏简历.docx'));
+
+  // 5) 旧版 .doc 明确拒绝
+  Object.defineProperty(fileInput, 'files', { configurable: true, value: [{ name: '旧简历.doc' }] });
   fileInput.dispatchEvent(new w.Event('change', { bubbles: true }));
   await wait(30);
-  check('PDF 上传被明确拒绝', q('#resume-file-name').textContent.includes('暂不支持直接读取'));
-  check('PDF 未覆盖已有简历', q('#resume-text').value.includes('张同学'));
+  check('旧版 .doc 给出明确提示', q('#resume-file-name').textContent.includes('另存为 .docx'));
 
-  // 3) 链接 tab 未抓取时不允许拿旧材料解析
+  // 6) 链接 tab 未抓取时不允许拿旧材料解析
   q('[data-group="jd"] [data-tab="link"]').click();
   q('#jd-link').value = 'https://example.com/job/123';
   q('#jd-link').dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -75,7 +142,7 @@ async function runMaterialChecks() {
   check('链接未抓取时不进入解析', q('#view-1').classList.contains('active'));
   check('链接未抓取给出明确提示', q('#jd-link-status').textContent.includes('抓取页面正文'));
 
-  // 4) 抓取成功后正文写入 JD 并切回粘贴文本
+  // 7) 抓取成功后正文写入 JD 并切回粘贴文本
   w.fetch = () => Promise.resolve({
     ok: true,
     text: () => Promise.resolve('<html><body><script>bad()</script><h1>岗位：数据分析师</h1><p>负责 SQL 与 Python 数据分析，输出报表与指标体系，并跟进 AB 实验效果。</p></body></html>')
@@ -86,7 +153,7 @@ async function runMaterialChecks() {
   check('抓取后切回粘贴文本', q('[data-pane="jd-text"]').classList.contains('active'));
   check('抓取状态明确反馈', q('#jd-link-status').textContent.includes('已抓取'));
 
-  // 5) 换成完全不同的自定义简历，全流程内容必须跟着变
+  // 8) 换成完全不同的自定义简历，全流程内容必须跟着变
   const customResume = [
     '李明',
     '教育背景：某大学 统计学 硕士',

@@ -143,6 +143,153 @@
     $('#input-note').parentNode.classList.toggle('note-warn', !ok);
   }
 
+  // ---------- 文件解析（全部在浏览器本地完成，文件不上传） ----------
+  var pdfLibPromise = null;
+
+  function readArrayBuffer(file) {
+    if (typeof file.arrayBuffer === 'function') return file.arrayBuffer();
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error('文件读取失败')); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function loadPdfLib() {
+    if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (pdfLibPromise) return pdfLibPromise;
+    pdfLibPromise = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'assets/vendor/pdf.min.js';
+      script.onload = function () {
+        if (!window.pdfjsLib) { reject(new Error('PDF 解析组件未正确加载')); return; }
+        if (window.pdfjsLib.GlobalWorkerOptions) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/vendor/pdf.worker.min.js';
+        }
+        resolve(window.pdfjsLib);
+      };
+      script.onerror = function () { reject(new Error('PDF 解析组件加载失败，请把简历另存为 TXT / MD')); };
+      document.head.appendChild(script);
+    }).catch(function (err) { pdfLibPromise = null; throw err; });
+    return pdfLibPromise;
+  }
+
+  function extractPdf(file) {
+    return loadPdfLib().then(function (lib) {
+      return readArrayBuffer(file).then(function (buffer) {
+        return lib.getDocument({ data: new Uint8Array(buffer) }).promise;
+      });
+    }).then(function (pdf) {
+      var pages = [];
+      var chain = Promise.resolve();
+      for (var n = 1; n <= pdf.numPages; n++) {
+        (function (pageNo) {
+          chain = chain.then(function () {
+            return pdf.getPage(pageNo).then(function (page) { return page.getTextContent(); })
+              .then(function (content) {
+                var lines = [], current = '', lastY = null;
+                (content.items || []).forEach(function (item) {
+                  var y = item.transform ? Math.round(item.transform[5]) : null;
+                  if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) {
+                    if (current.trim()) lines.push(current.trim());
+                    current = '';
+                  }
+                  current += (item.str || '');
+                  lastY = y;
+                });
+                if (current.trim()) lines.push(current.trim());
+                pages.push(lines.join('\n'));
+              });
+          });
+        })(n);
+      }
+      return chain.then(function () {
+        var text = pages.join('\n\n').trim().slice(0, 30000);
+        if (text.length < 20) throw new Error('这份 PDF 没有可提取的文字（可能是扫描件或图片），请改用粘贴文本');
+        return text;
+      });
+    });
+  }
+
+  function inflateRaw(bytes, method) {
+    if (method === 0) return Promise.resolve(bytes);
+    if (typeof DecompressionStream !== 'function') {
+      return Promise.reject(new Error('当前浏览器不支持解析 DOCX，请用 Chrome / Edge，或另存为 TXT'));
+    }
+    var stream = new DecompressionStream('deflate-raw');
+    var writer = stream.writable.getWriter();
+    var reader = stream.readable.getReader();
+    var chunks = [], total = 0;
+    function pump() {
+      return reader.read().then(function (result) {
+        if (result.done) return;
+        chunks.push(result.value);
+        total += result.value.length;
+        return pump();
+      });
+    }
+    return writer.write(bytes).then(function () { return writer.close(); })
+      .then(pump).then(function () {
+        var out = new Uint8Array(total), offset = 0;
+        chunks.forEach(function (chunk) { out.set(chunk, offset); offset += chunk.length; });
+        return out;
+      });
+  }
+
+  function xmlToText(xml) {
+    return xml
+      .replace(/<w:tab[^>]*\/>/g, '\t')
+      .replace(/<w:br[^>]*\/>/g, '\n')
+      .replace(/<\/w:p>/g, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&#(\d+);/g, function (_, code) { return String.fromCharCode(Number(code)); })
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+      .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')
+      .trim().slice(0, 30000);
+  }
+
+  function extractDocx(file) {
+    return readArrayBuffer(file).then(function (buffer) {
+      var view = new DataView(buffer);
+      var eocd = -1;
+      var floor = Math.max(0, view.byteLength - 66000);
+      for (var i = view.byteLength - 22; i >= floor; i--) {
+        if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      if (eocd < 0) throw new Error('DOCX 文件结构无法识别');
+      var count = view.getUint16(eocd + 10, true);
+      var cursor = view.getUint32(eocd + 16, true);
+      var entry = null;
+      for (var j = 0; j < count; j++) {
+        if (view.getUint32(cursor, true) !== 0x02014b50) break;
+        var method = view.getUint16(cursor + 10, true);
+        var size = view.getUint32(cursor + 20, true);
+        var nameLen = view.getUint16(cursor + 28, true);
+        var extraLen = view.getUint16(cursor + 30, true);
+        var commentLen = view.getUint16(cursor + 32, true);
+        var localOffset = view.getUint32(cursor + 42, true);
+        var name = new TextDecoder().decode(new Uint8Array(buffer, cursor + 46, nameLen));
+        if (name === 'word/document.xml') { entry = { method: method, size: size, offset: localOffset }; break; }
+        cursor += 46 + nameLen + extraLen + commentLen;
+      }
+      if (!entry) throw new Error('未找到 DOCX 正文；旧版 .doc 请先另存为 .docx 或 TXT');
+      var localNameLen = view.getUint16(entry.offset + 26, true);
+      var localExtraLen = view.getUint16(entry.offset + 28, true);
+      var start = entry.offset + 30 + localNameLen + localExtraLen;
+      var payload = new Uint8Array(buffer, start, entry.size);
+      return inflateRaw(payload, entry.method);
+    }).then(function (bytes) {
+      var xml = new TextDecoder('utf-8').decode(bytes);
+      var text = xmlToText(xml);
+      if (text.length < 20) throw new Error('DOCX 正文过少，请把简历内容直接粘贴到文本框');
+      return text;
+    });
+  }
+
   // ---------- 阶段 1：输入 ----------
   function setSource(kind, label) { state.sources[kind] = label; }
   function activeTab(group) {
@@ -176,37 +323,70 @@
     });
     $('#company-name').addEventListener('input', function () { state.company = this.value.trim(); });
 
-    ['jd', 'resume'].forEach(function (kind) {
-      $('#' + kind + '-file-input').addEventListener('change', function () {
-        var file = this.files[0];
-        if (!file) return;
-        var note = $('#' + kind + '-file-name');
-        // PDF / DOCX 是二进制格式，readAsText 只会得到乱码，明确拒绝而不是静默塞进解析
-        if (/\.(pdf|docx|doc)$/i.test(file.name)) {
-          note.textContent = '暂不支持直接读取 ' + file.name + '。请打开文件复制正文，粘贴到「粘贴文本」，或另存为 TXT / MD 后上传。';
+    var fileToken = 0;
+    function applyResumeText(text, label, note, token) {
+      if (token !== fileToken) return;
+      if (text.length < 20) {
+        note.textContent = '提取到的正文过少（' + text.length + ' 字），请把简历内容直接粘贴到文本框。';
+        note.classList.add('file-warn');
+        return;
+      }
+      state.resume = text;
+      $('#resume-text').value = text;
+      setSource('resume', label);
+      refreshInputState();
+      note.classList.remove('file-warn');
+      note.textContent = '已读取：' + label + '（' + text.length + ' 字），可在「粘贴文本」里核对或删减';
+      switchTab('resume', 'text');
+      toast('已提取 ' + text.length + ' 字，请核对正文');
+    }
+    function fileError(note, token, err) {
+      if (token !== fileToken) return;
+      note.textContent = '解析失败：' + (err && err.message ? err.message : '未知错误') + '。请改用粘贴文本。';
+      note.classList.add('file-warn');
+      toast('简历文件解析失败，请改用粘贴文本');
+    }
+
+    $('#resume-file-input').addEventListener('change', function () {
+      var file = this.files && this.files[0];
+      if (!file) return;
+      var note = $('#resume-file-name');
+      var name = file.name;
+      var token = ++fileToken;
+      note.classList.remove('file-warn');
+      if (/\.doc$/i.test(name)) {
+        note.textContent = '旧版 .doc 无法解析，请先另存为 .docx 或 TXT 后上传。';
+        note.classList.add('file-warn');
+        this.value = '';
+        return;
+      }
+      if (/\.pdf$/i.test(name)) {
+        note.textContent = '正在本地解析 PDF…（文件不会上传）';
+        extractPdf(file)
+          .then(function (text) { applyResumeText(text, name, note, token); })
+          .catch(function (err) { fileError(note, token, err); });
+        return;
+      }
+      if (/\.docx$/i.test(name)) {
+        note.textContent = '正在本地解析 DOCX…（文件不会上传）';
+        extractDocx(file)
+          .then(function (text) { applyResumeText(text, name, note, token); })
+          .catch(function (err) { fileError(note, token, err); });
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var text = String(reader.result || '');
+        var garbage = (text.match(/[\u0000-\u0008\uFFFD]/g) || []).length;
+        if (garbage > 10 || text.replace(/[^\u4e00-\u9fa5A-Za-z0-9\s，。、；：%]/g, '').length < 20) {
+          note.textContent = '文件内容看起来不是纯文本，未采用。请改用 TXT / MD 或粘贴正文。';
           note.classList.add('file-warn');
-          toast('PDF / DOCX 请复制正文粘贴');
-          this.value = '';
           return;
         }
-        var reader = new FileReader();
-        reader.onload = function () {
-          var text = String(reader.result || '');
-          var garbage = (text.match(/[\u0000-\u0008\uFFFD]/g) || []).length;
-          if (garbage > 10 || text.replace(/[^\u4e00-\u9fa5A-Za-z0-9\s，。、；：%]/g, '').length < 20) {
-            note.textContent = '文件内容看起来不是纯文本，未采用。请复制正文粘贴或另存为 TXT / MD。';
-            note.classList.add('file-warn');
-            return;
-          }
-          note.classList.remove('file-warn');
-          if (kind === 'jd') { state.jd = text; $('#jd-text').value = text; }
-          else { state.resume = text; $('#resume-text').value = text; }
-          setSource(kind, file.name);
-          note.textContent = '已读取：' + file.name + '（' + text.length + ' 字）';
-          refreshInputState();
-        };
-        reader.readAsText(file, 'UTF-8');
-      });
+        applyResumeText(text, name, note, token);
+      };
+      reader.onerror = function () { fileError(note, token, new Error('文件读取失败')); };
+      reader.readAsText(file, 'UTF-8');
     });
 
     // 岗位链接：尝试抓取正文，成功后自动切回「粘贴文本」让用户核对
