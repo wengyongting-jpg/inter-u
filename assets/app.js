@@ -15,6 +15,8 @@
     resume: '',
     company: '',
     companyInfo: '',
+    companyResearch: { status: 'idle', source: '', business: '', vision: '', traits: [], raw: '' },
+    interviewStale: false,
     sources: { jd: '', resume: '' },
     config: { provider: 'mock', model: '', apiKey: '' },
     compare: { enabled: false, provider: 'openai', model: '', apiKey: '' },
@@ -128,7 +130,34 @@
       item.classList.toggle('active', s === n);
       item.classList.toggle('done', typeof n === 'number' && s < n);
     });
+    var back = $('#btn-back-step');
+    if (back) back.disabled = !(typeof n === 'number' && n > 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // 记录当前题的作答；回退重答时覆盖而不是追加，避免报告里出现重复题目
+  function recordAnswer(record) {
+    if (state.answers[state.qIndex]) state.answers[state.qIndex] = record;
+    else state.answers.push(record);
+  }
+
+  // 回退到指定阶段（默认上一步）：保留已生成的解析、题目与作答记录，只重置当前题的答题框
+  function goBackStep(target) {
+    if (typeof state.step !== 'number' || state.step <= 1) return;
+    var from = state.step;
+    var to = typeof target === 'number' ? Math.min(target, from - 1) : from - 1;
+    if (to < 1) return;
+    stopVoice();
+    goStep(to);
+    if (to === 5 && state.questions.length) {
+      if (state.qIndex >= state.questions.length) state.qIndex = state.questions.length - 1;
+      renderQuestion();
+    }
+    if (to === 4) {
+      $('#mode-card').classList.add('hidden');
+      $('#briefing-card').classList.remove('hidden');
+    }
+    if (to === 3 && state.score) renderScore();
   }
 
   function refreshInputState() {
@@ -290,6 +319,215 @@
     });
   }
 
+  // ---------- 公司在线检索：浏览器直连公开数据源，不经过任何中间服务 ----------
+  var TRAIT_RULES = [
+    { re: /(企业服务|SaaS|B\s*端|To\s*B|CRM|ERP|客户管理)/i, trait: '理解企业业务流程，能接受较长决策链，重视跨部门协作' },
+    { re: /(电商|零售|消费|用户增长|C\s*端|内容社区)/i, trait: '对转化与用户体验敏感，能快速做实验并复盘数据' },
+    { re: /(人工智能|AI|大模型|算法|机器学习|智能)/i, trait: '学习速度快，能与算法/工程团队沟通，重视评估口径' },
+    { re: /(云计算|开发者|平台|技术服务|基础设施)/i, trait: '具备技术语境下的沟通能力，能把复杂需求讲清楚' },
+    { re: /(创业|初创|早期|从\s*0\s*到\s*1|快速迭代)/i, trait: '适应变化、主动补位，能接受资源有限下的推进方式' },
+    { re: /(国际化|海外|全球|跨境)/i, trait: '跨文化沟通与英文资料阅读能力' },
+    { re: /(数据|分析|指标|AB\s*实验|A\/B)/i, trait: '用数据说话，能定义指标并解释计算口径' }
+  ];
+
+  function clip(str, n) {
+    var s = String(str || '').trim();
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+  function unique(arr) {
+    var out = [];
+    arr.forEach(function (x) { if (x && out.indexOf(x) === -1) out.push(x); });
+    return out;
+  }
+  function deriveTraits(text) {
+    var picked = [];
+    TRAIT_RULES.forEach(function (rule) {
+      if (rule.re.test(text || '') && picked.length < 5) picked.push(rule.trait);
+    });
+    if (!picked.length) picked.push('能把真实经历与目标岗位要求一一对应');
+    picked.push('对公开资料保持求证习惯，不把推断当成公司官方表述');
+    return unique(picked).slice(0, 6);
+  }
+  function buildCompanyProfile(name, source, raw, url) {
+    var parts = String(raw || '').replace(/([。！？!?])/g, '$1\n').split('\n')
+      .map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 8; });
+    var business = clip(parts.slice(0, 3).join(' '), 260) || '公开资料未提供清晰的业务描述';
+    var visionLine = '';
+    for (var i = 0; i < parts.length; i++) {
+      if (/愿景|使命|致力于|目标是|旨在|成为|mission|vision|aims to/i.test(parts[i])) { visionLine = parts[i]; break; }
+    }
+    var vision = visionLine ? clip(visionLine, 180)
+      : '公开资料未明确披露；建议面试前查看官网「关于我们」或财报/年报';
+    return {
+      status: 'found',
+      source: source + (url ? ' · ' + url : ''),
+      business: business,
+      vision: vision,
+      traits: deriveTraits(String(raw || '') + '\n' + (state.jd || '')),
+      raw: String(raw || '').slice(0, 4000)
+    };
+  }
+
+  function renderCompanyProfile() {
+    var r = state.companyResearch || {};
+    var targets = [$('#company-profile'), $('#company-insight-body')];
+    targets.forEach(function (box) {
+      if (!box) return;
+      if (r.status !== 'found') { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      box.classList.remove('hidden');
+      box.className = 'company-profile';
+      box.innerHTML = '<h4>' + esc(state.company || '目标公司') + ' · 公司画像</h4>' +
+        '<div class="cp-row"><span class="cp-key">业务</span><span class="cp-val">' + esc(r.business) + '</span></div>' +
+        '<div class="cp-row"><span class="cp-key">愿景</span><span class="cp-val">' + esc(r.vision) + '</span></div>' +
+        '<div class="cp-row"><span class="cp-key">偏好特质</span><span class="cp-val"><ul>' +
+        (r.traits || []).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></span></div>' +
+        '<div class="cp-source">来源：' + esc(r.source || '用户提供的材料') + '</div>' +
+        '<div class="cp-note">业务来自公开摘要；偏好特质是基于公开资料与 JD 的推断，不是公司官方表述，面试时请当作准备方向而非定论。</div>';
+    });
+    var insight = $('#company-insight-card');
+    if (insight) insight.classList.toggle('hidden', r.status !== 'found');
+  }
+
+  function resetCompanyResearch() {
+    state.companyResearch = { status: 'idle', source: '', business: '', vision: '', traits: [], raw: '' };
+    renderCompanyProfile();
+    var status = $('#company-research-status');
+    if (status) status.textContent = '检索业务、愿景与偏好候选人特质；找不到公开资料时请粘贴官网介绍。所有检索都在你的浏览器里发起。';
+  }
+
+  function stripHtml(raw) {
+    var doc = new DOMParser().parseFromString(raw, 'text/html');
+    ['script', 'style', 'noscript', 'svg', 'nav', 'footer', 'header'].forEach(function (tag) {
+      $$('' + tag, doc).forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+    });
+    return (doc.body ? doc.body.textContent : raw).replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function fetchJson(url) {
+    if (typeof fetch !== 'function') return Promise.reject(new Error('浏览器不支持网络请求'));
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function wikiSearch(lang, query) {
+    var url = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search&srsearch=' +
+      encodeURIComponent(query) + '&format=json&origin=*&srlimit=5';
+    return fetchJson(url).then(function (data) {
+      return ((data.query && data.query.search) || []).map(function (x) { return x.title; });
+    });
+  }
+  function wikiSummary(lang, title) {
+    var url = 'https://' + lang + '.wikipedia.org/api/rest_v1/page/summary/' +
+      encodeURIComponent(String(title).replace(/ /g, '_'));
+    return fetchJson(url).then(function (d) {
+      if (!d || !d.extract) return null;
+      var urls = d.content_urls && d.content_urls.desktop;
+      return { title: d.title || title, text: d.extract, url: urls ? urls.page : '' };
+    }).catch(function () { return null; });
+  }
+  function pickTitle(titles, query) {
+    var norm = function (s) { return String(s || '').replace(/[（(].*$/, '').trim().toLowerCase(); };
+    var q = norm(query);
+    var i;
+    for (i = 0; i < titles.length; i++) if (norm(titles[i]) === q) return titles[i];
+    for (i = 0; i < titles.length; i++) if (norm(titles[i]).indexOf(q) === 0) return titles[i];
+    for (i = 0; i < titles.length; i++) if (q.indexOf(norm(titles[i])) === 0) return titles[i];
+    return titles[0] || '';
+  }
+  function ddgAbstract(query) {
+    var url = 'https://api.duckduckgo.com/?q=' + encodeURIComponent(query) +
+      '&format=json&no_html=1&skip_disambig=1';
+    return fetchJson(url).then(function (d) {
+      var text = d.AbstractText || d.Abstract || '';
+      return text ? { title: d.Heading || query, text: text, url: d.AbstractURL || '' } : null;
+    }).catch(function () { return null; });
+  }
+
+  function searchCompany() {
+    var name = (state.company || '').trim();
+    var status = $('#company-research-status');
+    var btn = $('#btn-search-company');
+    if (name.length < 2) { status.textContent = '请先填写目标公司名称'; return; }
+    btn.disabled = true;
+    btn.textContent = '检索中…';
+    status.classList.add('research-loading');
+    status.textContent = '正在检索公开资料（维基百科 / DuckDuckGo）…';
+    var clean = name.replace(/[（(].*$/, '').trim();
+    var chosen = null, source = '';
+
+    wikiSearch('zh', clean)
+      .then(function (titles) {
+        var title = pickTitle(titles || [], clean);
+        return title ? wikiSummary('zh', title) : null;
+      })
+      .then(function (r) {
+        if (r && r.text && r.text.length > 30) { chosen = r; source = '维基百科（中文）'; return null; }
+        return wikiSearch('en', clean);
+      })
+      .then(function (titles) {
+        if (chosen) return null;
+        var title = pickTitle(titles || [], clean);
+        return title ? wikiSummary('en', title) : null;
+      })
+      .then(function (r) {
+        if (chosen) return;
+        if (r && r.text && r.text.length > 30) { chosen = r; source = '维基百科（英文）'; return; }
+        return ddgAbstract(clean).then(function (d) {
+          if (d && d.text && d.text.length > 30) { chosen = d; source = 'DuckDuckGo 摘要'; }
+        });
+      })
+      .then(function () {
+        var manual = ($('#company-info') && $('#company-info').value.trim()) || '';
+        if (chosen) {
+          state.companyInfo = unique([manual, chosen.text]).join('\n\n').slice(0, 4000);
+          if ($('#company-info')) $('#company-info').value = state.companyInfo;
+          state.companyResearch = buildCompanyProfile(name, source, chosen.text, chosen.url);
+          status.textContent = '已从 ' + source + ' 获取 ' + chosen.text.length + ' 字，公司画像见下方';
+          toast('公司资料已获取，请核对画像');
+        } else {
+          state.companyResearch = { status: 'notfound', source: '', business: '', vision: '', traits: [], raw: '' };
+          status.textContent = '未找到公开资料。请粘贴公司官网介绍，或填官网链接后点「抓取」。';
+          toast('未找到公开资料，请手动补充');
+        }
+        state.interviewStale = true;
+        renderCompanyProfile();
+        btn.disabled = false;
+        btn.textContent = '在线检索公司';
+        status.classList.remove('research-loading');
+      })
+      .catch(function (e) {
+        status.textContent = '检索失败：' + (e.message || '网络不可达') + '。请粘贴公司官网介绍后继续。';
+        btn.disabled = false;
+        btn.textContent = '在线检索公司';
+        status.classList.remove('research-loading');
+      });
+  }
+
+  function fetchCompanySite() {
+    var url = ($('#company-site') && $('#company-site').value.trim()) || '';
+    var status = $('#company-research-status');
+    if (!/^https?:\/\//i.test(url)) { status.textContent = '请填写以 http(s):// 开头的官网或介绍页链接'; return; }
+    status.textContent = '正在抓取公司页面…';
+    if (typeof fetch !== 'function') { status.textContent = '浏览器不支持直接抓取，请复制官网介绍粘贴到下方。'; return; }
+    fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(function (raw) {
+      var text = stripHtml(raw).slice(0, 5000);
+      if (text.length < 40) throw new Error('页面正文过短，可能由脚本动态渲染');
+      var manual = ($('#company-info') && $('#company-info').value.trim()) || '';
+      state.companyInfo = unique([manual, text]).join('\n\n').slice(0, 5000);
+      if ($('#company-info')) $('#company-info').value = state.companyInfo;
+      state.companyResearch = buildCompanyProfile(state.company || '目标公司', '公司官网 / 介绍页 · ' + url, text, url);
+      state.interviewStale = true;
+      renderCompanyProfile();
+      status.textContent = '已抓取 ' + text.length + ' 字，公司画像见下方；可继续编辑框内内容。';
+      toast('公司页面已抓取');
+    }).catch(function (e) {
+      status.textContent = '抓取失败（' + (e.message || '跨域被拒绝') + '）。请复制官网介绍粘贴到下方。';
+    });
+  }
+
   // ---------- 阶段 1：输入 ----------
   function setSource(kind, label) { state.sources[kind] = label; }
   function activeTab(group) {
@@ -321,7 +559,17 @@
     $('#resume-text').addEventListener('input', function () {
       state.resume = this.value; setSource('resume', '粘贴文本'); refreshInputState();
     });
-    $('#company-name').addEventListener('input', function () { state.company = this.value.trim(); });
+    $('#company-name').addEventListener('input', function () {
+      state.company = this.value.trim();
+      state.interviewStale = true;
+      resetCompanyResearch();
+    });
+    $('#company-info').addEventListener('input', function () {
+      state.companyInfo = this.value.trim();
+      state.interviewStale = true;
+    });
+    $('#btn-search-company').addEventListener('click', searchCompany);
+    $('#btn-fetch-company').addEventListener('click', fetchCompanySite);
 
     var fileToken = 0;
     function applyResumeText(text, label, note, token) {
@@ -435,6 +683,10 @@
       $('#jd-text').value = state.jd;
       $('#resume-text').value = state.resume;
       $('#company-name').value = state.company;
+      state.companyInfo = '';
+      $('#company-info').value = '';
+      resetCompanyResearch();
+      state.interviewStale = true;
       setSource('jd', '内置样例 JD');
       setSource('resume', '内置样例简历');
       refreshInputState();
@@ -449,6 +701,7 @@
 
   // ---------- 阶段 2：解析与匹配 ----------
   function analyze() {
+    state.interviewStale = true;
     // 停留在链接 tab 且未抓取成功时，不拿旧材料（尤其是样例）去解析
     if (activeTab('jd') === 'link' && $('#jd-link').value.trim()) {
       $('#jd-link-status').textContent = '请先点「抓取页面正文」；抓取失败时把 JD 正文复制到「粘贴文本」。';
@@ -1018,10 +1271,12 @@
     $$('.step-item').forEach(function (item) {
       item.addEventListener('click', function () {
         var n = Number(item.getAttribute('data-step'));
-        if (n <= state.step) goStep(n);
+        if (n === state.step) return;
+        if (n < state.step) goBackStep(n);
         else toast('请先完成当前阶段');
       });
     });
+    $('#btn-back-step').addEventListener('click', goBackStep);
 
     $('#btn-theme').addEventListener('click', function () {
       var next = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
@@ -1029,7 +1284,7 @@
       persist();
     });
 
-    $('#btn-back-2').addEventListener('click', function () { goStep(1); });
+    $('#btn-back-2').addEventListener('click', function () { goBackStep(1); });
     $('#btn-to-score').addEventListener('click', function () {
       state.advice = null;
       goStep(3);
@@ -1040,7 +1295,7 @@
           .catch(function (e) { toast(e.message); });
       }
     });
-    $('#btn-back-3').addEventListener('click', function () { goStep(1); });
+    $('#btn-back-3').addEventListener('click', function () { goBackStep(1); });
     $('#btn-copy-advice').addEventListener('click', function () {
       var text = state.advice.items.map(function (a, i) {
         return (i + 1) + '. ' + a.title + '\n   ' + a.detail + '\n   建议：' + a.suggestion;
@@ -1053,6 +1308,7 @@
     $$('.mode-option').forEach(function (el) {
       el.addEventListener('click', function () {
         state.mode = el.getAttribute('data-mode');
+        state.interviewStale = true;
         $$('.mode-option').forEach(function (x) { x.style.borderColor = ''; x.style.background = ''; });
         el.style.borderColor = 'var(--primary)';
         el.style.background = 'var(--primary-soft)';
@@ -1061,7 +1317,12 @@
         if (state.mode === 'unfamiliar') {
           $('#briefing-content').innerHTML = '<p>正在生成岗位科普…</p>';
           $('#mini-quiz').innerHTML = '';
-          callTask('briefing', { jd: state.jd, company: state.company })
+          callTask('briefing', {
+            jd: state.jd,
+            company: state.company,
+            companyInfo: state.companyInfo,
+            companyResearch: state.companyResearch
+          })
             .then(function (b) { state.briefing = b; renderBriefing(); })
             .catch(function (e) { $('#briefing-content').innerHTML = '<p>科普生成失败：' + esc(e.message) + '</p>'; });
         } else {
@@ -1077,16 +1338,28 @@
       $('#mode-card').classList.remove('hidden');
     });
     $('#btn-to-interview').addEventListener('click', function () {
+      if (state.questions.length && !state.interviewStale) {
+        goStep(5);
+        renderQuestion();
+        return;
+      }
       goStep(5);
       $('#q-title').textContent = '正在生成问题…';
       $('#q-hint').textContent = '';
       $('#q-type').textContent = '加载中';
       $('#q-timer').textContent = '';
-      callTask('questions', { jd: state.jd, parse: state.parse, company: state.company, companyInfo: state.companyInfo })
+      callTask('questions', {
+        jd: state.jd,
+        parse: state.parse,
+        company: state.company,
+        companyInfo: state.companyInfo,
+        companyResearch: state.companyResearch
+      })
         .then(function (r) {
           state.questions = r.questions;
           state.qIndex = 0;
           state.answers = [];
+          state.interviewStale = false;
           renderQuestion();
         })
         .catch(function (e) { $('#q-title').textContent = '生成失败：' + e.message; });
@@ -1099,8 +1372,11 @@
 
     bindVoice();
 
+    $('#btn-back-5').addEventListener('click', function () { goBackStep(4); });
+    $('#btn-back-6').addEventListener('click', function () { goBackStep(5); });
+
     $('#btn-skip-question').addEventListener('click', function () {
-      state.answers.push({ score: 0, skipped: true });
+      recordAnswer({ score: 0, skipped: true });
       nextQuestion();
     });
 
@@ -1123,7 +1399,7 @@
             followupScores: [],
             verifyRisk: ''
           };
-          state.answers.push(answerRecord);
+          recordAnswer(answerRecord);
           if (state.compare.enabled && state.compare.apiKey && state.compare.provider !== 'mock') {
             renderCompare();
             var cp = D.prompts.feedback({ question: q.title, answer: answer });
@@ -1207,6 +1483,7 @@
       state.parse = null; state.score = null; state.advice = null;
       state.briefing = null; state.questions = []; state.qIndex = 0;
       state.answers = []; state.feedback = null;
+      state.interviewStale = true;
       resetChallenge();
       $('#btn-next-question').classList.remove('hidden');
       $('#mode-card').classList.remove('hidden');

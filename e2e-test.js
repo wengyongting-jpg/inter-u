@@ -156,12 +156,14 @@ async function runMaterialChecks() {
   // 8) 换成完全不同的自定义简历，全流程内容必须跟着变
   const customResume = [
     '李明',
+    '手机：13900001111 邮箱：liming@example.com 微信号：liming2025',
     '教育背景：某大学 统计学 硕士',
     '工作经历：',
     '星图电商 数据分析实习生 2025.01-2025.06',
     '- 用 SQL 抽取订单数据搭建日报，覆盖 8 个业务指标，报表产出时间缩短 60%；',
     '- 设计并复盘 3 组 AB 实验，用 Python 做显著性检验，推动首页改版，转化率提升 9%；',
-    '- 与运营团队协作做漏斗分析，定位结算页流失 22% 的主因。'
+    '- 与运营团队协作做漏斗分析，定位结算页流失 22% 的主因。',
+    '技能：SQL、Python、Tableau、数据可视化'
   ].join('\n');
   q('#resume-text').value = customResume;
   q('#resume-text').dispatchEvent(new w.Event('input', { bubbles: true }));
@@ -172,6 +174,9 @@ async function runMaterialChecks() {
   const exp = q('#experiences-list').textContent;
   check('解析结果来自自定义简历', exp.includes('星图电商') && exp.includes('SQL'));
   check('解析结果不再出现样例经历', !exp.includes('在线教育公司') && !exp.includes('课程预约') && !exp.includes('张同学'));
+  check('经历不含姓名与联系方式', !exp.includes('李明') && !exp.includes('13900001111') &&
+    !exp.includes('liming@example.com') && !exp.includes('微信号'));
+  check('经历不含教育与技能行', !exp.includes('统计学 硕士') && !exp.includes('SQL、Python、Tableau'));
   check('解析来源不再标为样例', !q('#data-source').textContent.includes('内置样例简历'));
   q('#btn-to-score').click();
   await wait(900);
@@ -184,6 +189,71 @@ async function runMaterialChecks() {
   check('面试题基于自定义经历', q('#q-title').textContent.includes('星图电商') || q('#q-title').textContent.includes('数据分析师'),
     q('#q-title').textContent.slice(0, 60));
   check('面试题不含样例专有内容', !q('#q-title').textContent.includes('课程预约'));
+}
+
+// 独立 DOM：验证公司在线检索 → 公司画像 → 科普与企业认知题
+async function runCompanyChecks() {
+  const dom3 = new JSDOM(html, {
+    runScripts: 'outside-only', url: 'http://localhost/', pretendToBeVisual: true
+  });
+  const w = dom3.window, d = w.document;
+  w.scrollTo = () => {};
+  if (!w.navigator.clipboard) w.navigator.clipboard = { writeText: () => Promise.resolve() };
+  ['providers.js', 'mock-data.js', 'app.js'].forEach((f) => {
+    w.eval(fs.readFileSync(path.join(__dirname, 'assets', f), 'utf8'));
+  });
+  d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  await wait(400);
+  const q = (s) => d.querySelector(s);
+  const jsonRes = (obj) => ({ ok: true, json: () => Promise.resolve(obj) });
+  w.fetch = (url) => {
+    if (url.indexOf('zh.wikipedia.org/w/api.php') !== -1) {
+      return Promise.resolve(jsonRes({ query: { search: [{ title: '字节跳动' }] } }));
+    }
+    if (url.indexOf('zh.wikipedia.org/api/rest_v1/page/summary') !== -1) {
+      return Promise.resolve(jsonRes({
+        title: '字节跳动',
+        extract: '字节跳动是一家互联网科技公司，致力于通过技术连接用户与内容。公司业务覆盖短视频、企业服务与广告，并持续推动技术创新。',
+        content_urls: { desktop: { page: 'https://zh.wikipedia.org/wiki/字节跳动' } }
+      }));
+    }
+    if (url.indexOf('en.wikipedia.org') !== -1) return Promise.resolve(jsonRes({ query: { search: [] } }));
+    if (url.indexOf('duckduckgo') !== -1) return Promise.resolve(jsonRes({ AbstractText: '' }));
+    return Promise.reject(new Error('unexpected fetch'));
+  };
+
+  q('#jd-text').value = w.InterUData.samples.jd;
+  q('#jd-text').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#resume-text').value = w.InterUData.samples.resume;
+  q('#resume-text').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#company-name').value = '字节跳动';
+  q('#company-name').dispatchEvent(new w.Event('input', { bubbles: true }));
+  q('#btn-search-company').click();
+  await wait(250);
+
+  const profile = q('#company-profile').textContent;
+  check('公司检索生成画像', profile.includes('业务') && profile.includes('愿景') && profile.includes('偏好特质'));
+  check('公司画像标注来源', profile.includes('维基百科（中文）'));
+  check('公司画像标注推断性质', profile.includes('不是公司官方表述'));
+  check('公司资料写入补充框', q('#company-info').value.includes('互联网科技公司'));
+  check('科普页出现公司速览卡', !q('#company-insight-card').classList.contains('hidden'));
+
+  q('#btn-analyze').click();
+  await wait(1400);
+  q('#btn-to-score').click();
+  await wait(60);
+  q('[data-mode="unfamiliar"]').click();
+  await wait(750);
+  const briefing = q('#briefing-content').textContent;
+  check('科普含公司业务与愿景', briefing.includes('公司业务与愿景') && briefing.includes('字节跳动'));
+  check('科普含偏好候选人特质', briefing.includes('这家公司偏好的候选人特质'));
+  check('科普标注推断边界', briefing.includes('不是公司官方表述'));
+  q('#btn-to-interview').click();
+  await wait(750);
+  for (let i = 0; i < 3; i++) { q('#btn-skip-question').click(); await wait(60); }
+  check('企业认知题引用公司业务', q('#q-type').textContent === '企业认知题' &&
+    q('#q-title').textContent.includes('字节跳动') && q('#q-title').textContent.includes('短视频'),
+    q('#q-title').textContent.slice(0, 70));
 }
 
 async function run() {
@@ -356,6 +426,20 @@ async function run() {
   await wait(30);
   check('从报告返回总结', $('#view-6').classList.contains('active'));
 
+  // 回退：顶栏、阶段按钮、步骤条
+  check('顶栏上一步可用', !$('#btn-back-step').disabled);
+  $('#btn-back-step').click();
+  await wait(30);
+  check('从总结回退到面试', $('#view-5').classList.contains('active'));
+  check('回退后停在最后一题', $('#q-progress').textContent.includes('5 /'));
+  check('回退后答题框清空', $('#answer-text').value === '');
+  $('#btn-back-5').click();
+  await wait(30);
+  check('面试页上一步回到科普', $('#view-4').classList.contains('active'));
+  $('[data-step="1"]').click();
+  await wait(30);
+  check('步骤条可跳回起点', $('#view-1').classList.contains('active') && $('#btn-back-step').disabled);
+
   // 主题切换
   $('#btn-theme').click();
   await wait(20);
@@ -368,6 +452,7 @@ async function run() {
   check('设置弹窗关闭', $('#settings-modal').classList.contains('hidden'));
 
   await runMaterialChecks();
+  await runCompanyChecks();
 
   const failed = results.filter((r) => !r.ok);
   console.log('\n总计 ' + results.length + ' 项，通过 ' + (results.length - failed.length) + ' 项，失败 ' + failed.length + ' 项');

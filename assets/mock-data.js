@@ -13,7 +13,8 @@
       return [
         '请解析岗位 JD 与候选人简历，输出 JSON 对象，格式为：',
         '{"experiences":["经历1（只来自简历，含公司/项目/成果）",...],"requirements":["岗位核心要求1（只来自 JD）",...]}',
-        'experiences 只从简历提取 3-6 条真实经历，不要把技能清单或 JD 内容当作经历；requirements 只从 JD 提取 4-8 条核心要求，不要从简历提取。',
+        'experiences 只从简历提取 3-6 条真实的工作/项目经历，每条必须是「在某公司/项目里做了什么、结果如何」；',
+        '严禁把姓名、手机号、邮箱、微信、住址、教育背景、技能清单、证书、章节标题或 JD 内容当作经历；requirements 只从 JD 提取 4-8 条核心要求，不要从简历提取。',
         '严格区分「目标公司」（候选人即将面试的公司）和「候选人过往公司」（简历里实习过的公司），两者不可混为一谈。',
         '只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供'),
@@ -47,8 +48,14 @@
         '为完全不了解该岗位的候选人生成一份入门科普，输出 JSON 对象，格式为：',
         '{"content":"分段的简体中文说明，包含：岗位定位、核心职责、典型能力要求、面试常见考察点",',
         '"quiz":{"question":"检验理解的小问题","options":["选项A","选项B","选项C"],"correctIndex":0,"explanation":"解析"}}',
-        'content 中可使用 \n 换行，不要使用 Markdown 标题符号；开头要点名目标公司，并结合给出的 JD 说明这个岗位具体做什么，不要写成通用科普。只输出 JSON。',
+        'content 中可使用 \n 换行，不要使用 Markdown 标题符号；开头要点名目标公司，并结合给出的 JD 说明这个岗位具体做什么，不要写成通用科普。',
+        'content 必须包含三个小节：【公司业务与愿景】【这家公司偏好的候选人特质】【岗位与面试考察点】。',
+        '公司信息只能取自下面「公司公开资料 / 用户补充」，并明确标注哪些是公开事实、哪些是基于资料与 JD 的推断；没有资料时直说没有，禁止编造愿景或办公文化。只输出 JSON。',
         '\n【目标公司名称】\n' + (ctx.company || '未提供，请以「目标公司」指代，不要编造具体公司'),
+        '\n【公司公开资料 / 用户补充】\n' + (ctx.companyInfo || '未提供'),
+        '\n【公司画像（含来源）】\n' + (ctx.companyResearch && ctx.companyResearch.status === 'found'
+          ? JSON.stringify({ business: ctx.companyResearch.business, vision: ctx.companyResearch.vision, traits: ctx.companyResearch.traits, source: ctx.companyResearch.source })
+          : '未检索到公开资料，不要编造公司业务细节'),
         '\n【岗位 JD】\n' + ctx.jd
       ].join('\n');
     },
@@ -62,7 +69,11 @@
         '\n【目标公司名称】\n' + (ctx.company || '未提供，企业认知题用「目标公司」指代，不要编造具体名字'),
         '\n【岗位 JD】\n' + ctx.jd,
         '\n【候选人经历】\n' + JSON.stringify(ctx.parse.experiences),
-        '\n【公司信息补充】\n' + (ctx.companyInfo || '未提供，请基于 JD 推断')
+        '\n【公司公开资料 / 用户补充】\n' + (ctx.companyInfo || '未提供，请基于 JD 推断'),
+        '\n【公司画像（含来源）】\n' + (ctx.companyResearch && ctx.companyResearch.status === 'found'
+          ? JSON.stringify({ business: ctx.companyResearch.business, vision: ctx.companyResearch.vision, traits: ctx.companyResearch.traits, source: ctx.companyResearch.source })
+          : '未检索到公开资料；企业认知题不要编造公司具体业务'),
+        '企业认知题如引用公司画像，必须提示用户核实来源，不能把推断说成官方信息。'
       ].join('\n');
     },
     feedback: function (ctx) {
@@ -217,25 +228,43 @@
     var first = lines(jd)[0];
     return first ? short(first, 36) : '目标岗位';
   }
-  // 从简历逐行抽取真实经历：跳过章节标题、技能清单、教育与英语行
+  // 从简历逐行抽取真实经历：只收「公司/项目上下文 + 工作动作或成果」，绝不收个人信息和章节行
+  var EXP_SECTION = /^(教育背景|教育经历|实习经历|工作经历|项目经历|校园经历|社会实践|技能|专业技能|英语|语言能力|个人简介|自我评价|获奖|荣誉|证书|联系方式|姓名|电话|手机|邮箱|微信|地址|性别|年龄|籍贯|政治面貌|求职意向)/;
+  var EXP_CONTACT = /(1[3-9]\d{9})|([\w.\-]+@[\w.\-]+\.[A-Za-z]{2,})|(微信号?)|(手机号)|(联系电话)|(邮箱)|(e-?mail)|linkedin|github|http/i;
+  var EXP_EDU = /(大学|学院|学校|专业|本科|硕士|博士|大专|gpa|cet|学历|学位|届)/i;
+  var EXP_SKILL = /(熟练掌握|精通|熟悉|掌握|技能清单|熟练使用|熟练运用)/;
+  var EXP_ACTION = /(负责|参与|主导|设计|搭建|优化|推动|完成|开发|分析|运营|策划|执行|协助|管理|带领|统筹|实现|交付|梳理|调研|输出|跟进|落地|提升|降低|增长|减少|节约|支持|维护|测试|上线|迭代|复盘|协作|沟通|组织|制定|监控|定位|解决|担任|撰写|提炼|配置|访谈|搭建|推进)/;
+  var EXP_CONTEXT = /(实习|兼职|公司|科技|集团|有限|企业|工作室|实验室|中心|事业部|部门|项目|工程师|经理|分析师|设计师|产品经理|运营|研究员|开发|负责人|志愿者|社团)/;
+
+  function isPersonalLine(text) {
+    return EXP_SECTION.test(text) || EXP_CONTACT.test(text) ||
+      (EXP_EDU.test(text) && !EXP_ACTION.test(text)) ||
+      (EXP_SKILL.test(text) && !EXP_ACTION.test(text));
+  }
+
   function extractExperiences(resume) {
     var out = [], context = '';
-    var skip = /^(教育背景|实习经历|工作经历|项目经历|技能|英语|个人简介|自我评价|获奖|荣誉|证书|联系方式|姓名|电话|邮箱)/;
     lines(resume).forEach(function (line) {
       var clean = line.replace(/^[-•*·\d.、)\s]+/, '').replace(/[；;，,。]\s*$/, '').trim();
-      if (clean.length < 8 || skip.test(clean)) return;
-      // 公司 / 项目 / 职位行：短且带日期范围，作为后续经历的前缀
-      if (clean.length < 34 && /\d{4}[.\-]\d{1,2}/.test(clean) && !/[：:]/.test(clean)) { context = clean; return; }
-      if (clean.length < 20 && !/[，,。；;]/.test(clean) && !/\d/.test(clean)) { context = clean; return; }
-      out.push((context ? context + '：' : '') + short(clean, 110));
+      if (clean.length < 6) return;
+      if (EXP_SECTION.test(clean)) { context = ''; return; }
+      if (isPersonalLine(clean)) return;
+      var hasDate = /\d{4}[.\-\/年]\d{1,2}/.test(clean);
+      var looksLikeProject = /[（(][^）)]*项目[^）)]*[）)]/.test(clean);
+      // 公司 / 职位 / 项目行作为下文的上下文前缀。必须先于动作判断，否则「运营实习生」会被误当成一条经历
+      if ((hasDate || looksLikeProject) && EXP_CONTEXT.test(clean) &&
+          clean.length < 44 && !/[，,；;。]/.test(clean)) {
+        context = short(clean, 50);
+        return;
+      }
+      // 正文行必须有工作动作；无上下文时要求同时出现成果数字，避免把个人简介误收进来
+      var hasAction = EXP_ACTION.test(clean);
+      var hasResult = /\d/.test(clean) || /(提升|降低|增长|完成|上线|交付)/.test(clean);
+      if (hasAction && (context || hasResult)) {
+        out.push((context ? context + '：' : '') + short(clean, 110));
+      }
     });
-    var picked = uniq(out);
-    if (!picked.length) {
-      // 兜底：整段材料按句切分，绝不返回样例内容
-      picked = String(resume || '').split(/[。；;\n]/).map(function (s) { return short(s, 110); })
-        .filter(function (s) { return s.length > 8; }).slice(0, 5);
-    }
-    return picked.slice(0, 6);
+    return uniq(out).slice(0, 6);
   }
   // 从 JD 逐行抽取核心要求：编号行、职责行、要求行
   function extractRequirements(jd) {
@@ -348,7 +377,16 @@
       while (opts.length < 3) opts.push('与目标岗位无关的技能');
       return {
         content: [
-          '【公司与岗位定位】你面试的是「' + company + '」的「' + role + '」。下面这份说明完全基于你提供的 JD，不套用通用岗位模板。',
+          '【公司与岗位定位】你面试的是「' + company + '」的「' + role + '」。下面这份说明基于你提供的 JD 和已获取的公开资料，不套用通用岗位模板。',
+          '',
+          '【公司业务与愿景】' + (ctx.companyResearch && ctx.companyResearch.status === 'found'
+            ? '公开资料：' + short(ctx.companyResearch.business, 180) + '。愿景：' + short(ctx.companyResearch.vision, 130) +
+              '。资料来源：' + short(ctx.companyResearch.source, 70) + '。'
+            : '未检索到公司的公开资料。请补充官网介绍后再看这一节；这里不会替你编造公司业务或愿景。'),
+          '',
+          '【这家公司偏好的候选人特质】' + (ctx.companyResearch && ctx.companyResearch.traits && ctx.companyResearch.traits.length
+            ? ctx.companyResearch.traits.map(function (t, i) { return (i + 1) + '. ' + t; }).join(' ')
+            : '暂无公开资料支撑。先从 JD 的任职要求里提炼，再用官网/面经补充。') + '（以上为基于公开资料与 JD 的推断，不是公司官方表述。）',
           '',
           '【核心职责】' + (duties.length
             ? duties.map(function (d, i) { return (i + 1) + '. ' + d; }).join(' ')
@@ -395,8 +433,10 @@
           },
           {
             type: '企业认知题',
-            title: '你为什么想加入「' + company + '」？结合这家公司的业务，说说你对它所在赛道的理解，以及你能贡献什么。',
-            hint: '点名目标公司，结合它的业务和 JD 职责作答；说明你为进入这家公司做了哪些具体准备，不要泛泛谈行业。'
+            title: '你为什么想加入「' + company + '」？' + (ctx.companyResearch && ctx.companyResearch.status === 'found'
+              ? '公开资料显示它「' + short(ctx.companyResearch.business, 60) + '」。结合这块业务，说说你对赛道的理解和能贡献什么。'
+              : '结合你能查到的业务信息，说说你对它所在赛道的理解，以及你能贡献什么。'),
+            hint: '点名目标公司，结合它的业务和 JD 职责作答；公司信息请核对来源，推断不等于官方表述。'
           },
           {
             type: '压力追问',
